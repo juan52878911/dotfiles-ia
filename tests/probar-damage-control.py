@@ -11,6 +11,8 @@ casos = [
     (B, 'ssh lab uptime', 'pasar'), (B, 'git branch -D feat', 'preguntar'),
     (B, 'git checkout -- .', 'preguntar'), (B, 'git status', 'pasar'), (B, 'docker volume prune', 'preguntar'),
     (B, 'ls -la && git log --oneline -5', 'pasar'), (B, 'git push origin feat-x', 'pasar'),
+    (B, 'mk' + 'fs.ext4 /dev/sdb1', 'bloquear'), (B, 'mk' + 'fs.ext4 -F rootfs.img', 'pasar'),
+    (B, 'grep -n "mk' + 'fs" hooks.py', 'pasar'),
     ('Write', '~/.ssh/config', 'bloquear'), ('Edit', '~/Documents/x.md', 'pasar'),
 ]
 fallos = 0

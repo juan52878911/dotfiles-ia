@@ -15,7 +15,7 @@ BLOQUEAR = [
     (r"\bgit\s+reset\s+[^;&|\n]*--hard\b", "git reset --hard descarta cambios sin vuelta atrás; usa git stash o una rama"),
     (r"\bgit\s+clean\s+[^;&|\n]*-[a-zA-Z]*f", "git clean -f borra ficheros sin seguimiento sin vuelta atrás"),
     (r"\b(DROP\s+(TABLE|DATABASE|SCHEMA)|TRUNCATE\s+TABLE)\b", "DROP/TRUNCATE destruye datos; hazlo tú a mano tras un backup"),
-    (r"\bmkfs(\.\w+)?\b|\bdd\s+[^;&|\n]*of=/dev/|\bdiskutil\s+(erase\w*|partitionDisk|zeroDisk)\b", "operación de disco destructiva"),
+    (r"\bmkfs(\.\w+)?\b[^;&|\n]*\s/dev/|\bdd\s+[^;&|\n]*of=/dev/|\bdiskutil\s+(erase\w*|partitionDisk|zeroDisk)\b", "operación de disco destructiva"),
     (r"\bchmod\s+-R\s+0?777\b", "chmod -R 777 abre permisos de forma masiva"),
     (r"\b(curl|wget)\b[^|\n]*\|\s*(sudo\s+)?(ba|z)?sh\b", "descargar y ejecutar con | sh: baja el script, léelo y ejecútalo aparte"),
     (r"\bsudo\s+rm\b", "rm con sudo"),

@@ -194,6 +194,11 @@ def main():
     except (json.JSONDecodeError, UnicodeDecodeError) as e:
         aviso(f"la entrada no es JSON ({e}); dejo pasar la orden sin mirarla")
         return
+    if ev.get("agent_id"):
+        # Subagente: su contexto se descarta al terminar, y la regla le manda a él la lectura; tope más alto.
+        global MAX_LINEAS, MAX_BYTES
+        MAX_LINEAS = entero("NO_CAT_GRANDE_LINEAS_SUB", 1500)
+        MAX_BYTES = entero("NO_CAT_GRANDE_BYTES_SUB", 262144)
     entrada = ev.get("tool_input")
     if not isinstance(entrada, dict):
         aviso(f"tool_input es {type(entrada).__name__}, no un objeto; dejo pasar la orden sin mirarla")

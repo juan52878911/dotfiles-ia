@@ -10,6 +10,8 @@ open(os.path.join(tmp, 'poco.txt'), 'w').write('hola\n' * 10)
 
 def corta(cmd, **extra):
     ev = {'cwd': tmp, 'tool_input': {'command': cmd}}
+    if extra.pop('AGENTE', None):
+        ev['agent_id'] = 'sub-1'
     r = subprocess.run([sys.executable, HOOK], input=json.dumps(ev), capture_output=True, text=True,
                        env=dict(os.environ, **extra))
     assert r.returncode == 0, r.stderr
@@ -33,6 +35,8 @@ casos = [
     ('cd y ruta relativa', f'cd / && cat {tmp}/grande.txt', True),
     ('fichero que no existe', 'cat no-existe.txt', False),
     ('desactivado', 'cat grande.txt', False, {'NO_CAT_GRANDE': '0'}),
+    ('subagente: 900 líneas pasan', "sed -n '1,900p' grande.txt", False, {'AGENTE': '1'}),
+    ('subagente: 5000 líneas no', 'cat grande.txt', True, {'AGENTE': '1'}),
 ]
 fallos = 0
 for nombre, cmd, esperado, *extra in casos:
