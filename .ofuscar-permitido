@@ -1,0 +1,3 @@
+# Valores de ejemplo que el hook datos-privados deja pasar en este repo (regex sobre la IP o el correo).
+^10\.0\.0\.0$
+@(?:personal|other)\.org$
