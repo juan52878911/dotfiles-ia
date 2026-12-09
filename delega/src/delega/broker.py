@@ -30,7 +30,7 @@ import sys
 import threading
 import time
 
-from . import nod, util
+from . import nod, scan, util
 from .i18n import t
 from .util import append, channel_file, now, read_json, short, write_json
 
@@ -87,12 +87,7 @@ def forbidden_terms(channel):
         return []
 
 
-def redact(text, terms):
-    """Replace every forbidden term (case-insensitive) with [redacted]."""
-    if not terms or not text:
-        return text
-    rx = re.compile("|".join(re.escape(x) for x in sorted(terms, key=len, reverse=True)), re.I)
-    return rx.sub("[redacted]", text)
+redact = scan.redact
 
 
 def describe_tool(c):

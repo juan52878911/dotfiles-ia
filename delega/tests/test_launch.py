@@ -57,6 +57,8 @@ class BriefTests(unittest.TestCase):
 
 
 class RefusalTests(LaunchCase):
+    extra_config = '[roles.reviewer]\nmodel = "sonnet"\n'
+
     def test_budget_refusal_exits_8_and_creates_no_job(self):
         self.spent = 999.0
         rc, out, err = self.run_cli([self.repo, self.brief, "--node", "local"])

@@ -450,14 +450,6 @@ def _set(conn, org, task, estado, desde, force=False, **kw):
         return False
 
 
-def _sha_of(conn, flow, task):
-    """The sha the last job of the task brought (event `wave.sha`), or None."""
-    for e in reversed(mem.log_events(conn, limit=0, flow=flow)):
-        if e["que"] == "wave.sha" and e["datos"].get("tarea") == task:
-            return e["datos"].get("sha")
-    return None
-
-
 # ── stores: the base as step sees it (local SQLite, or `delega mem` over ssh) ────────────────
 class LocalStore:
     """The base is a SQLite file on this host."""

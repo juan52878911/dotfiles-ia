@@ -425,15 +425,6 @@ def escalate(cfg, client, limit=None):
     return asked
 
 
-def after_cycle(cfg, client):
-    """Called by the daemon (only the lease owner gets here); a failure never stops the daemon."""
-    try:
-        return escalate(cfg, client)
-    except Exception as e:
-        print(i18n.t("relevo.error", err=e), file=sys.stderr)
-        return []
-
-
 # ── sync --with-orchestrator ────────────────────────────────────────────────────────────────────
 WRAPPER = '#!/bin/sh\nexec python3 "$HOME"/{wd}/delega.pyz "$@"\n'
 

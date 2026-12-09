@@ -95,12 +95,6 @@ def host_vms(node):
     return out
 
 
-def live_vms(node):
-    """Number of delega VMs on the host (alive or not), or None if it does not answer."""
-    vms = host_vms(node)
-    return None if vms is None else len(vms)
-
-
 def host_labels(node):
     """{vm: {label: value}} of the delega VMs on the host (`kling ps -json`), {} if it does not answer.
 

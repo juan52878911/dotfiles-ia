@@ -29,8 +29,9 @@ def scan_text(text, terms):
 
 
 def redact(text, terms, mark="[redacted]"):
+    """Replace every forbidden term (case-insensitive) with `mark`."""
     rx = _rx(terms)
-    return rx.sub(mark, text) if rx else text
+    return rx.sub(mark, text) if rx and text else text
 
 
 def _count(text, rx):

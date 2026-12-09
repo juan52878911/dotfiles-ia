@@ -1042,8 +1042,7 @@ def _is_git(path):
     return _git(path, "rev-parse", "--git-dir") is not None
 
 
-def _git(repo_dir, *args):
-    return _config._git(repo_dir, *args)
+_git = _config._git
 
 
 def _version():
