@@ -235,6 +235,13 @@ class Fingerprint(KindlingCase):
         self.assertIn("--rebuild-golden", out)
         self.assertEqual(calls, [])
         self.assertTrue(any(e == "golden_stale" and not f["rebuild"] for e, f in self.events))
+        rc, out, err = self.run_cli([self.repo, self.brief, "--node", "vm"])    # same fingerprint: no second warning
+        self.assertEqual(rc, 0, out + err)
+        self.assertNotIn("baked with other lockfiles", out)
+        self.assertEqual(len([1 for e, _ in self.events if e == "golden_stale"]), 1)
+        self.commit("package-lock.json", '{"v": 3}')                           # another fingerprint: warns again
+        rc, out, err = self.run_cli([self.repo, self.brief, "--node", "vm"])
+        self.assertIn("baked with other lockfiles", out)
 
     def test_rebuild_golden_flag_rebuilds_before_cloning(self):
         self.note(lockfp="0" * 64)

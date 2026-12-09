@@ -59,6 +59,16 @@ def run_script(repo, name, env):
     return subprocess.run(["bash", GOLDEN_SH, repo, name], env={**os.environ, **env}).returncode
 
 
+def _mark_warned(cfg, node, name, fingerprint):
+    """Remember the HEAD fingerprint the stale warning was given for; the next build starts a clean record."""
+    with audit.locked(databases.state_path(cfg) + ".lock"):
+        st = databases.load_state(cfg)
+        rec = st["goldens"].get(f"{databases.hkey(node)}/{name}")
+        if rec is not None:
+            rec["warned_fp"] = fingerprint
+            databases.save_state(cfg, st)
+
+
 def ensure_fresh(cfg, profile, node, project, repo_dir, name, rebuild=False, say=print):
     """Compare the golden's lockfile fingerprint with HEAD's. Returns "fresh" | "unknown" (not built by
     delega, or before fingerprints) | "stale" (warned, not rebuilt) | "rebuilt". Raises DbError if the
@@ -72,11 +82,14 @@ def ensure_fresh(cfg, profile, node, project, repo_dir, name, rebuild=False, say
     if have is None and not rebuild:
         say(t("kindling.golden_unknown", golden=name, fix=f"delega golden build --node {node['name']}"))
         return "unknown"
+    if have is not None and not rebuild and rec.get("warned_fp") == want:
+        return "stale"          # already said for this fingerprint: one warning, not one per launch
     if have is not None:
         say(t("kindling.golden_stale", golden=name, have=(have or "-")[:12], want=(want or "-")[:12],
               fix=f"delega golden build --node {node['name']}"))
     audit.record(cfg, "golden_stale", node=node["name"], golden=name, have=have, want=want, rebuild=bool(rebuild))
     if not rebuild:
+        _mark_warned(cfg, node, name, want)
         return "stale"
     # one rebuild per golden: a launch that waited here finds it fresh and goes on
     with audit.locked(os.path.join(cfg.state_dir, f".golden-{databases.hkey(node)}-{name}.lock")):
