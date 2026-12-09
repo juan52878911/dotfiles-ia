@@ -83,6 +83,13 @@ class QuotaTest(OpsCase):
         self.assertEqual(len(rows), 1)                                      # repeated reads do not duplicate the sample
         self.assertTrue(rows[0].split("\t")[1] == "work")
 
+    def test_kindling_slots_reserve_the_vm_memory(self):
+        self.write_config(TOML + '\n[nodes.vm]\nssh = "vm"\nrunner = "kindling"\nmax_jobs = 6\nhost_mem_mb = 10000\n'
+                          '[profiles.work2]\nowner="self"\nnodes=["vm"]\n')
+        cfg = self.cfg()
+        with mock.patch("delega.nodes.probe", mock.Mock(return_value={"ok": True}), create=True):
+            self.assertEqual(quota.node_slots(cfg, "work2"), 2 + 2)        # 10000 // (4096 + 384) = 2, not 10000 // 1500
+
     def test_slots_include_node_max_jobs_bounded_by_ram(self):
         self.write_config(TOML + '\n[nodes.box]\nssh = "box"\nmax_jobs = 4\n[profiles.work2]\nowner="self"\nnodes=["box"]\n')
         cfg = self.cfg()

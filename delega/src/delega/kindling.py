@@ -243,6 +243,21 @@ def create(node, vm, image, ttl=None, on_ttl="freeze", labels=None):
     return remote.must(r, f"kling run {vm} from {image}")
 
 
+VM_OVERHEAD_MB = 384          # what the host adds to a VM's memory (kling: "doesn't fit")
+DEFAULT_VM_MEM = "4G"         # nodes/kindling/golden.sh builds the golden with VM_MEM=4G unless golden_mem says otherwise
+
+
+def vm_mem_mb(node):
+    """Host memory (MiB) one job VM takes: the golden's memory (golden_mem, "4G" / "4096M" / MiB) plus the host's overhead."""
+    raw = str(node.get("golden_mem") or DEFAULT_VM_MEM).strip().upper()
+    unit = {"K": 1 / 1024, "M": 1, "G": 1024, "T": 1024 * 1024}.get(raw[-1:], None)
+    try:
+        mb = float(raw[:-1] if unit is not None else raw) * (unit if unit is not None else 1)
+    except ValueError:
+        mb = 4096
+    return int(mb) + VM_OVERHEAD_MB
+
+
 def no_room(err):
     """`kling run` refused the VM for lack of host memory (the probe counts VMs, not MiB)."""
     return "doesn't fit" in err

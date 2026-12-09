@@ -8,7 +8,7 @@ import os
 import sys
 import time
 
-from . import config, i18n, util
+from . import config, i18n, kindling, util
 
 DEFAULT_PACE_5H = 12.0     # %/h per worker when there is no history yet (conservative)
 DEFAULT_PACE_WEEK = 1.6
@@ -186,7 +186,11 @@ def node_slots(cfg, profile, probe=True):
                 res = nodes.probe(cfg, node, prof)
                 if not res.get("ok"):
                     continue
-                cap = min(cap, int(res.get("mem_mb") or 0) // reserve)
+                if kindling.is_kindling(node):    # a microVM takes its own memory, not the host jobs' reserve
+                    if node.get("host_mem_mb"):
+                        cap = min(cap, int(node["host_mem_mb"]) // kindling.vm_mem_mb(node))
+                else:
+                    cap = min(cap, int(res.get("mem_mb") or 0) // reserve)
             except (AttributeError, NotImplementedError, OSError):
                 pass            # no probe available: trust max_jobs
         slots += cap
