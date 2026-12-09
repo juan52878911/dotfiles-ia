@@ -26,6 +26,9 @@ export default function (pi: ExtensionAPI) {
 		const r = spawnSync("python3", [HOOK], { input: JSON.stringify(entrada), encoding: "utf8" });
 		if (r.error) return { block: true, reason: `damage-control no pudo ejecutarse: ${r.error.message}` };
 		if (r.status === 2) return { block: true, reason: (r.stderr || "bloqueado por damage-control").trim() };
+		if (r.status !== 0) {
+			return { block: true, reason: `damage-control falló (rc ${r.status ?? r.signal}): ${(r.stderr || "").trim()}` };
+		}
 
 		let motivo = "";
 		try {
