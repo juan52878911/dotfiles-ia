@@ -576,20 +576,21 @@ class Launch:
         self.vm = None          # kindling: node dict with the job's microVM, once created
         self.pi_model = None
         self.dbs = []           # database specs the job gets (kindling only)
+        self.ctx = {}           # profile, node and repo of the launch, for the audit of a refusal
         self.budget = (0.0, 0.0)
 
     # -- helpers
     def fail(self, e):
         print(("ERROR: " if e.rc else "") + e.msg, file=sys.stderr)
         _audit(self.cfg, e.event, job=jobs.job_id(self.job_dir) if self.job_dir else None,
-               reason=e.msg[:200], rc=e.rc, **e.fields)
+               reason=e.msg[:200], rc=e.rc, **dict(self.ctx, **e.fields))
         return e.rc
 
     def full(self, e):
         """Host full: the job folder goes (nothing ran), the brief is queued once and `delega tick`
         launches it when there is room. From the queue itself, or with queue.when_full = "fail", it
         only fails, with the fix."""
-        _audit(self.cfg, e.event, reason=e.msg[:200], rc=e.rc, **e.fields)
+        _audit(self.cfg, e.event, reason=e.msg[:200], rc=e.rc, **dict(self.ctx, **e.fields))
         if self.job_dir and os.path.isdir(self.job_dir):
             import shutil
             shutil.rmtree(self.job_dir, ignore_errors=True)
@@ -621,7 +622,7 @@ class Launch:
         except Exception as e:   # a crash before the worker starts is still a refused launch for the audit
             if not self.started:
                 _audit(self.cfg, "refused", job=jobs.job_id(self.job_dir) if self.job_dir else None,
-                       reason=f"{type(e).__name__}: {e}"[:200], rc=1)
+                       reason=f"{type(e).__name__}: {e}"[:200], rc=1, **self.ctx)
             raise
         finally:
             # A launch that dies before the worker starts must not look alive for hours.
@@ -649,6 +650,7 @@ class Launch:
             raise Refused(REFUSED_RC, t("launch.err.profile_mismatch", profile=profile["name"], repo=repo_dir,
                                         matched=matched))
         project = cfg.project_for(repo_dir)
+        self.ctx = {"profile": profile["name"]}
         pol = lambda k: cfg.policy(k, profile, project)
         engine = a.engine or "claude"
         if engine == "pi":
@@ -682,6 +684,7 @@ class Launch:
         self.budget = (spent, limit)
         repo = remote.repo_name(repo_dir) if _is_git(repo_dir) else os.path.basename(repo_dir)
         zone = a.zone or zones_from_brief(brief_text)
+        self.ctx["repo"] = repo
         read_only = (a.role or "worker") in READ_ONLY_ROLES
         # 4. brief lint
         if not a.resume and not a.no_lint:
@@ -754,10 +757,12 @@ class Launch:
                       REPO_DIR=repo_dir, ZONE=",".join(zone), BASE=base, BRANCH=a.branch or "")
         # 8. node selection
         node_name = self._choose_node(profile, node_opt, a.requires, prev, repo)
+        self.ctx["node"] = node_name
         # 9-11. identity, compute, version
         if node_name == "local":
-            if not a.resume and jobs.live_counts(cfg, exclude=self.job_dir).get("local", 0) >= pol("max_local_jobs"):
-                raise Full(t("launch.err.local_full", n=pol("max_local_jobs")))
+            live = jobs.live_counts(cfg, exclude=self.job_dir).get("local", 0)
+            if not a.resume and live >= pol("max_local_jobs"):
+                raise Full(t("launch.err.local_full", live=live, n=pol("max_local_jobs")))
             p = nodes.local_probe(cfg, profile, a.requires)
             node = None
         else:
@@ -766,8 +771,9 @@ class Launch:
                 raise Refused(5, t("launch.err.node_profile", node=node_name, profile=profile["name"]))
             p = nodes.probe(cfg, node, profile, a.requires)
             mx = node.get("max_jobs")
-            if not a.resume and mx and jobs.live_counts(cfg, exclude=self.job_dir).get(node_name, 0) >= mx:
-                raise Full(t("launch.err.node_full", node=node_name, n=mx))
+            live = jobs.live_counts(cfg, exclude=self.job_dir).get(node_name, 0)
+            if not a.resume and mx and live >= mx:
+                raise Full(t("launch.err.node_full", node=node_name, live=live, n=mx))
         if not p["ok"] and p["kind"] == "resources":
             raise Full(t("launch.err.node_not_ok", node=node_name, reason=p["reason"], fix=p["fix"]))
         if not p["ok"]:

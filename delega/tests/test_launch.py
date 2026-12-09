@@ -284,8 +284,11 @@ class FailureTests(LaunchCase):
         rc, _, err = self.run_cli([self.repo, self.brief, "--node", "local"])
         self.assertEqual(rc, 6)                       # full: queued, no job folder of its own
         self.assertIn("max_local_jobs", err)
+        self.assertIn("2 local jobs of a cap of 2", err)    # the real count, then the cap
         self.assertIn("queued as", err)
         self.assertEqual(len(self.jobs_in_state()), 2)
+        full = [f for ev, f in self.events if ev == "full"][-1]
+        self.assertEqual((full["profile"], full["node"], full["repo"]), ("work", "local", "api"))
 
     def test_remote_version_skew(self):
         os.environ["FAKE_VERSION_REMOTE"] = "3.0.1"
