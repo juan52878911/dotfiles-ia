@@ -1,6 +1,6 @@
 """Casos del hook datos-privados con repos y listas de prueba. Términos inventados; las IPs y los correos se arman
 por partes para que este fichero no dispare el propio hook."""
-import json, os, subprocess, tempfile
+import json, os, subprocess, sys, tempfile
 H = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'claude', 'hooks', 'datos-privados.py')
 IP = '192.168.' + '7.9'
 GMAIL = 'alguien' + '@' + 'gmail.com'
@@ -89,3 +89,4 @@ caso('push de lo que ya está en el remoto', 'pasar', r, 'git push')
 caso('otra orden', 'pasar', r, 'echo quexotron')
 caso('fuera de un repo', 'pasar', tmp, 'git commit -m quexotron')
 print('fallos:', casos.count(False))
+sys.exit(1 if False in casos else 0)

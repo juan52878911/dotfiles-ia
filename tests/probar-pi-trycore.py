@@ -1,4 +1,4 @@
-import os, re, subprocess, tempfile
+import os, re, subprocess, sys, tempfile
 NIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'nix', 'modulo.nix')
 texto = open(NIX).read()
 guion = re.search(r'home\.file\."\.local/bin/pi" = \{.*?text = \'\'\n(.*?)\n\s*\'\';', texto, re.S).group(1)
@@ -28,3 +28,4 @@ with tempfile.TemporaryDirectory() as d:
         ok = obtenido == esperado; fallos += not ok
         print(('ok   ' if ok else 'FALLO'), f'{obtenido:9}', remoto)
 print('fallos:', fallos)
+sys.exit(1 if fallos else 0)

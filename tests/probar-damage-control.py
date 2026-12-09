@@ -1,4 +1,4 @@
-import json, subprocess, os
+import json, subprocess, os, sys
 H = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'claude', 'hooks', 'damage-control.py')
 B = 'Bash'
 casos = [
@@ -54,3 +54,4 @@ with tempfile.TemporaryDirectory() as d:
         fallos += not ok
         print(('ok   ' if ok else 'FALLO'), f'rc={r.returncode}', 'JSON local', nombre)
 print('fallos:', fallos)
+sys.exit(1 if fallos else 0)
