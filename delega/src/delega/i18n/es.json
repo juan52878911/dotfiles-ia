@@ -227,6 +227,7 @@
  "lint.deadline": "hora absoluta sin regla para cuando ya haya pasado al empezar (¿lanzar igualmente o cancelar?)",
  "lint.live": "pide una corrida contra un proveedor de IA sin --requires ni la ruta del fichero de entorno del perfil ({env_file}): el trabajador puede caer en un nodo sin credenciales",
  "lint.ref": "remite a «{what}», que no va adjunto: pega lo necesario en el brief",
+ "lint.zone": "hay un trabajo vivo en este repo y el brief no fija zona: añade una sección «Zona» o --zone para que no choquen",
  "lint.script": "script(s) sin ruta: {scripts}. Da la ruta absoluta (o relativa al repo) y en qué máquina están",
  "mem.bad_file": "no pude leer {path}: {err}",
  "mem.bad_json": "el valor de {opt} no es JSON válido: {err}",

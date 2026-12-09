@@ -21,7 +21,7 @@ SECTION_PATTERNS = {   # English and Spanish wording; the same checks whatever t
     "cap": r"\bcap\b|\bbudget\b|at most|no more than|\bmax(imum)?\b|\btope\b|m[aá]ximo|presupuesto|no m[aá]s de",
     "report": r"report|informe",
 }
-LEVELS = {"branch": "error", "live": "warn", "text": "warn"}
+LEVELS = {"branch": "error", "live": "warn", "text": "warn", "zone": "error"}
 LIVE_KEYWORDS = [r"\bvertex\b", r"\bbedrock\b", r"\bopenai\b", r"\bgemini\b", r"\banthropic api\b",
                  r"\ben vivo\b", r"\bcorridas? vivas?\b", r"\bsonda viva\b", r"\bmini-corrida viva\b",
                  r"\blive (run|probe|call)s?\b"]
@@ -131,8 +131,8 @@ def check_text(text):
 
 
 # ── all rules ────────────────────────────────────────────────────────────────
-def check(text, levels=None, pattern=None, requires=None, env_file=None, live_keywords=None):
-    """[(level, code, params)] with level "error" or "warn"; code is branch | live | ref | deadline | script."""
+def check(text, levels=None, pattern=None, requires=None, env_file=None, live_keywords=None, zone_needed=False):
+    """[(level, code, params)] with level "error" or "warn"; code is branch | live | ref | deadline | script | zone."""
     lv = dict(LEVELS, **{k: v for k, v in (levels or {}).items() if v})
     found = []
     if lv["branch"] != "off":
@@ -141,15 +141,18 @@ def check(text, levels=None, pattern=None, requires=None, env_file=None, live_ke
         found += [(lv["live"],) + f for f in check_live(text, requires, env_file, live_keywords)]
     if lv["text"] != "off":
         found += [(lv["text"],) + f for f in check_text(text)]
+    if zone_needed and lv["zone"] != "off":
+        found.append((lv["zone"], "zone", {}))   # a live job of the same repo and no zone to tell the two apart
     return found
 
 
-def check_for(text, cfg, profile, project, requires=None):
+def check_for(text, cfg, profile, project, requires=None, zone_needed=False):
     """check() with levels, pattern, env_file and keywords taken from the effective config."""
     pol = lambda k: cfg.policy(k, profile, project)
     proj = cfg.projects.get(project) if project else None
     return check(text, levels={k: pol("lint." + k) for k in LEVELS}, pattern=branch_pattern(profile, proj),
-                 requires=requires, env_file=profile.get("env_file"), live_keywords=pol("lint.live_keywords"))
+                 requires=requires, env_file=profile.get("env_file"), live_keywords=pol("lint.live_keywords"),
+                 zone_needed=zone_needed)
 
 
 # ── rule 4: the same branch relaunched again and again ───────────────────────

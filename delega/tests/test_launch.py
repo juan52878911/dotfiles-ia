@@ -138,13 +138,19 @@ class RefusalTests(LaunchCase):
         rc, _, err = self.run_cli([self.repo, self.brief, "--profile", "nope"])
         self.assertEqual(rc, 3)
 
-    def test_zone_overlap_with_a_live_job_is_refused(self):
+    def test_zone_overlap_with_a_live_job_is_queued(self):
         live = self.new_job(NODE="local", REPO="api", ZONE="src/app/main.py")
         rc, _, err = self.run_cli([self.repo, self.brief, "--node", "local"])
-        self.assertEqual(rc, 2)
+        self.assertEqual(rc, 6)
         self.assertIn(os.path.basename(live), err)
         self.assertIn("src/app/*", err)
+        self.assertIn("queued as", err)
         self.assertEqual(len(self.jobs_in_state()), 1)   # only the pre-existing one
+
+    def test_read_only_role_does_not_clash(self):
+        self.new_job(NODE="local", REPO="api", ZONE="src/app/main.py")
+        rc, _, err = self.run_cli([self.repo, self.brief, "--node", "local", "--role", "reviewer"])
+        self.assertEqual(rc, 0, err)
 
     def test_disjoint_zone_and_other_repo_do_not_conflict(self):
         os.environ["DELEGA_MAX_LOCAL_JOBS"] = "9"
@@ -166,6 +172,7 @@ class RefusalTests(LaunchCase):
             f.write(BRIEF.replace("## Zone", "## Notes"))
         rc, _, err = self.run_cli([self.repo, self.brief, "--node", "local"])
         self.assertEqual(rc, 2)
+        self.assertIn("sets no zone", err)       # lint: a live job in the repo and no zone
 
     def test_zone_option_overrides_the_brief(self):
         self.new_job(NODE="local", REPO="api", ZONE="src/app/main.py")

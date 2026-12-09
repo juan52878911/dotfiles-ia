@@ -155,6 +155,9 @@ max_jobs = 1
 python = "{sys.executable}"
 launcher = ["{self.claude}"]
 
+[roles.reviewer]
+model = "sonnet"
+
 [projects."example-org/api"]
 branch_prefixes = ["feature/", "delega/"]
 {self.extra_config}

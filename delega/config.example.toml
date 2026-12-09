@@ -24,6 +24,7 @@ node.min_disk_gb = 20
 lint.branch = "error"         # a branch named in the brief must match branch_pattern / branch_prefixes
 lint.live = "warn"            # AI-provider run without --requires or the profile's env_file path
 lint.text = "warn"            # "original brief" not attached, absolute time without expiry rule, script without path
+lint.zone = "error"            # a job is live in the same repo and the brief sets no zone (read-only roles exempt)
 # lint.live_keywords = ['\bvertex\b', '\ben vivo\b']   # regexes; default: common AI providers and "live run"
 
 # Model and cost cap per role (`delega run --role R`; without --role the worker role applies).

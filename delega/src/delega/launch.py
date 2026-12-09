@@ -89,6 +89,9 @@ def role_settings(cfg, profile, role):
     return dict(base or {}, **(own or {}))
 
 
+READ_ONLY_ROLES = {"reviewer", "summarizer"}   # no escriben: no chocan de zona
+
+
 def zones_from_brief(text):
     """Globs listed under a `## Zone` / `## Zona` heading: backticked tokens, else bullet items."""
     m = re.search(r"^#{1,6}\s*zon(?:e|a)s?\b[^\n]*\n(.*?)(?=^#{1,6}\s|\Z)", text, re.I | re.M | re.S)
@@ -677,12 +680,16 @@ class Launch:
         if not a.over_budget and spent >= limit:
             raise Refused(8, t("launch.err.budget", spent=f"{spent:.2f}", limit=f"{limit:.2f}"))
         self.budget = (spent, limit)
+        repo = remote.repo_name(repo_dir) if _is_git(repo_dir) else os.path.basename(repo_dir)
+        zone = a.zone or zones_from_brief(brief_text)
+        read_only = (a.role or "worker") in READ_ONLY_ROLES
         # 4. brief lint
         if not a.resume and not a.no_lint:
             missing = lint_brief(brief_text, cfg.locale, pol("lint.require"))
             if missing:
                 raise Refused(REFUSED_RC, t("launch.err.lint", missing="; ".join(t("launch.lint." + m) for m in missing)))
-            found = lint.check_for(brief_text, cfg, profile, project, a.requires)
+            zone_needed = not read_only and not zone and bool(zone_conflict(cfg, repo, []))
+            found = lint.check_for(brief_text, cfg, profile, project, a.requires, zone_needed)
             found += [("warn", c, p) for c, p in lint.check_rounds(cfg, a.branch)]
             for level, code, params in found:
                 print(t("launch.lint_rule." + level, msg=t("lint." + code, **params)), file=sys.stderr)
@@ -693,11 +700,9 @@ class Launch:
             if errors:
                 raise Refused(REFUSED_RC, t("launch.err.lint_rules", codes=", ".join(errors)))
         # 5. zones
-        repo = remote.repo_name(repo_dir) if _is_git(repo_dir) else os.path.basename(repo_dir)
-        zone = a.zone or zones_from_brief(brief_text)
-        clash = zone_conflict(cfg, repo, zone)
+        clash = None if read_only else zone_conflict(cfg, repo, zone)
         if clash:
-            raise Refused(REFUSED_RC, t("launch.err.zone", job=os.path.basename(clash[0]), mine=clash[1], theirs=clash[2]))
+            raise Full(t("launch.err.zone", job=os.path.basename(clash[0]), mine=clash[1], theirs=clash[2]))
         self._warn_behind(repo_dir, a.branch)
         # 6. forbidden terms in the brief (never print what matched)
         terms = _terms(profile.get("forbidden_terms_file"))

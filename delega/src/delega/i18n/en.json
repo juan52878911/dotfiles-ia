@@ -227,6 +227,7 @@
  "lint.deadline": "absolute time with no rule for when it has already passed at start (launch anyway or cancel?)",
  "lint.live": "asks for a run against an AI provider without --requires or the profile's env file path ({env_file}): the worker may land on a node without credentials",
  "lint.ref": "refers to \"{what}\", which is not attached: paste what is needed into the brief",
+ "lint.zone": "a job is already live in this repo and the brief sets no zone: add a Zone section or --zone so they cannot clash",
  "lint.script": "script(s) without a path: {scripts}. Give the absolute (or repo-relative) path and the machine they are on",
  "mem.bad_file": "could not read {path}: {err}",
  "mem.bad_json": "the value of {opt} is not valid JSON: {err}",
