@@ -4,7 +4,7 @@ Idempotente: añade las reglas deny y los hooks que falten (con la ruta absoluta
 los hooks que settings-base.json declara en hooks_retirados (los que ya despacha despachar.py), deja attribution sin firmas (commit y PR), quita de allow los comodines peligrosos y solo
 escribe si algo cambia (con copia .bak-dotfiles-ia la primera vez que toca cada fichero).
 Uso: fusionar-settings.py [--seco]"""
-import json, os, re, shutil, sys
+import json, os, re, shlex, shutil, sys
 
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings-base.json")
 CLAUDE = os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude"))
@@ -52,10 +52,15 @@ hooks = d.setdefault("hooks", {})
 retirados = set(base.get("hooks_retirados", []))
 
 
+DIRS_HOOKS = ("~/.claude/hooks/", "$HOME/.claude/hooks/", "$CLAUDE_CONFIG_DIR/hooks/",
+              os.path.join(CLAUDE, "hooks") + "/", os.path.expanduser("~/.claude/hooks/"))
+
+
 def script(comando):
-    """Nombre del script de hooks/ que ejecuta un comando (sin ruta ni .py), o None."""
-    m = re.search(r"/hooks/([\w.-]+?)\.py\b", comando or "")
-    return m.group(1) if m else None
+    """Nombre del script que ejecuta un comando de hooks/ (sin ruta ni .py), o None. Solo cuentan los
+    de ~/.claude/hooks/ o $CLAUDE_CONFIG_DIR/hooks/: un hook de otro sitio con el mismo nombre no es nuestro."""
+    m = re.search(r"([^\s'\"]*/hooks/)([\w.-]+?)\.py\b", comando or "")
+    return m.group(2) if m and m.group(1) in DIRS_HOOKS else None
 
 
 for evento, entradas in hooks.items():           # fuera lo que ya despacha otro (despachar.py) o se retiró
@@ -65,7 +70,7 @@ for evento, entradas in hooks.items():           # fuera lo que ya despacha otro
 for evento, lista in base["hooks"].items():
     actuales = hooks.setdefault(evento, [])
     for i, h in enumerate(lista):
-        orden = re.sub(r"^python3 ", sys.executable + " ", h["command"])
+        orden = re.sub(r"^python3 ", lambda _: shlex.quote(sys.executable) + " ", h["command"])
         dueño = [x for e in actuales for x in e.get("hooks", []) if script(x.get("command")) == script(h["command"])]
         if dueño:
             for x in dueño:

@@ -1,6 +1,9 @@
 """doctor: pre-flight checklist per profile. ✓ ok, ! warning, ✗ failed (with the exact fix)."""
+import json
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -38,6 +41,30 @@ def local_claude_version(prof):
         return m.group(0) if m else None
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+def hook_interpreters(settings_path):
+    """The first word (the interpreter) of every hook command in a settings.json: [(command, word)]."""
+    try:
+        with open(settings_path) as f:
+            hooks = (json.load(f).get("hooks") or {})
+    except (OSError, ValueError):
+        return []
+    out = []
+    for entries in hooks.values():
+        for e in entries:
+            for h in e.get("hooks", []):
+                try:
+                    words = shlex.split(h.get("command") or "")
+                except ValueError:
+                    continue
+                if words:
+                    out.append((h["command"], words[0]))
+    return out
+
+
+def hook_interpreter_ok(word):
+    return os.access(word, os.X_OK) if os.path.isabs(word) else shutil.which(word) is not None
 
 
 def probe_local(cfg, prof):
@@ -94,6 +121,10 @@ def check_profile(cfg, prof, repo):
     local_claude = res.get("claude_version") or local_claude_version(prof)
     rep.add(OK if local_claude else FAIL, i18n.t("doctor.claude", where="local", version=local_claude or "?"),
             None if local_claude else i18n.t("doctor.fix_claude"))
+    cdir = config.expand(prof.get("config_dir") or "~/.claude")
+    broken = sorted({w for _, w in hook_interpreters(os.path.join(cdir, "settings.json")) if not hook_interpreter_ok(w)})
+    rep.add(FAIL if broken else OK, i18n.t("doctor.hook_python" if broken else "doctor.hook_python_ok", words=", ".join(broken)),
+            i18n.t("doctor.fix_hook_python") if broken else None)
     # nodes
     sha = local_pyz_sha()
     from . import sync
