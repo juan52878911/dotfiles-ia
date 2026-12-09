@@ -47,10 +47,10 @@ class _R:
         self.returncode, self.stdout, self.stderr = rc, out or "", err or ""
 
 
-def _local(argv, cwd=None, timeout=120):
+def _local(argv, cwd=None, timeout=120, env=None):
     try:
         r = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout,
-                           stdin=subprocess.DEVNULL)
+                           stdin=subprocess.DEVNULL, env=env)
         return _R(r.returncode, r.stdout, r.stderr)
     except FileNotFoundError as e:
         return _R(127, "", str(e))
@@ -58,8 +58,9 @@ def _local(argv, cwd=None, timeout=120):
         return _R(124, "", "timeout")
 
 
-def _git(path, *args, timeout=120):
-    return _local(["git", "-C", path, *args], timeout=timeout)
+def _git(path, *args, timeout=120, net=False):
+    """git in a local checkout; `net` uses delega's ssh (batch mode, timeouts) for the remote."""
+    return _local(["git", "-C", path, *args], timeout=timeout, env=remote._git_env() if net else None)
 
 
 def _self_node(cfg):
@@ -299,7 +300,7 @@ def sites(cfg, en, warn):
         if tip:
             out.append({"kind": kind, "label": f"{kind}:{co}", "path": co, "node": None, "tip": tip})
         if github is None and _origin_url(co):
-            r = _git(co, "ls-remote", "--heads", "origin", f"refs/heads/{en['rama']}", timeout=60)
+            r = _git(co, "ls-remote", "--heads", "origin", f"refs/heads/{en['rama']}", timeout=60, net=True)
             if r.returncode == 0:
                 line = r.stdout.strip().split()
                 github = {"kind": "github", "label": "github", "path": co, "node": None,
@@ -454,7 +455,7 @@ def _delete_site(cfg, site, rama, sha, warn):
     """True when the branch is gone from the site."""
     if site["kind"] == "github":
         r = _local(["git", "-C", site["path"], "push", "-q", f"--force-with-lease=refs/heads/{rama}:{sha}",
-                    "origin", "--delete", rama], timeout=120)
+                    "origin", "--delete", rama], timeout=120, env=remote._git_env())
         if r.returncode != 0:
             warn(t("prune.github_failed", rama=rama, err=_err(r)))
             return False
@@ -520,10 +521,10 @@ def _ended_jobs_on(cfg, node_name):
     return out
 
 
-def compose(cfg, yes, ttl_override=None, warn=None, only_stop=False):
+def compose(cfg, yes, ttl_override=None, warn=None, only_stop=False, now=None):
     """Actions on the compose projects of ended jobs: [{node, proyecto, accion, hecho}]."""
     warn = warn or (lambda m: None)
-    actions, now = [], time.time()
+    actions, now = [], now or time.time()
     for node in _host_nodes(cfg):
         known = _ended_jobs_on(cfg, node["name"])
         if not known:
@@ -589,7 +590,7 @@ def builder(cfg, yes, ttl_override=None, warn=None):
 
 
 # ── the pass ─────────────────────────────────────────────────────────────────────────────────
-def run(cfg, client=None, ttl=None, yes=False, out=None, err=None, as_json=False):
+def run(cfg, client=None, ttl=None, yes=False, out=None, err=None, as_json=False, now=None):
     """One prune pass. Returns the report dict."""
     out, err = out or sys.stdout, err or sys.stderr
     warnings = []
@@ -599,7 +600,7 @@ def run(cfg, client=None, ttl=None, yes=False, out=None, err=None, as_json=False
         if not as_json:
             print(msg, file=err)
 
-    now = time.time()
+    now = now or time.time()
     state = _load_state(cfg)
     entries, protected, exp = collect(cfg, client)
     ramas = []
@@ -616,7 +617,7 @@ def run(cfg, client=None, ttl=None, yes=False, out=None, err=None, as_json=False
 
     buf = io.StringIO()
     carpetas = clean.clean(cfg, older_than_s=ttl_seconds(cfg, None, ttl), yes=yes, out=buf, err=buf)
-    dock = compose(cfg, yes, ttl, warn)
+    dock = compose(cfg, yes, ttl, warn, now=now)
     build = builder(cfg, yes, ttl, warn)
     report = {"ramas": [{k: v for k, v in d.items() if k != "sites"} | {"donde": [s["label"] for s in d["sites"]]}
                         for d in ramas],
@@ -712,7 +713,7 @@ def daemon_pass(cfg, client, now=None):
     try:
         if now - _last_compose.get(client.org, 0) >= COMPOSE_EVERY_S:
             _last_compose[client.org] = now
-            compose(cfg, True, only_stop=True, warn=lambda m: print(m, file=sys.stderr))
+            compose(cfg, True, only_stop=True, warn=lambda m: print(m, file=sys.stderr), now=now)
     except Exception as e:                            # noqa: BLE001 — prune never stops the tick
         print(t("prune.daemon_error", err=e), file=sys.stderr)
     try:
@@ -724,7 +725,7 @@ def daemon_pass(cfg, client, now=None):
         print(t("prune.daemon_error", err=e), file=sys.stderr)
         return False
     try:
-        rep = run(cfg, client, yes=True, out=io.StringIO(), err=sys.stderr, as_json=False)
+        rep = run(cfg, client, yes=True, out=io.StringIO(), err=sys.stderr, as_json=False, now=now)
         print(t("prune.daemon_done", n=sum(1 for d in rep["ramas"] if d.get("borrada_en"))))
     except Exception as e:                            # noqa: BLE001
         print(t("prune.daemon_error", err=e), file=sys.stderr)
