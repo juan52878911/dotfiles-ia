@@ -1,4 +1,5 @@
 """clean: only old, closed jobs whose branch was fetched are removed from node hosts."""
+import io
 import json
 import os
 import time
@@ -63,6 +64,23 @@ class CleanTest(OpsCase):
             return ""
         with open(path, encoding="utf-8") as stream:
             return stream.read()
+
+    def test_local_bundles_of_old_closed_fetched_jobs_are_purged(self):
+        def job(name, age_days, fetched=True):
+            d = self.make_job(name, {"END": str(int(time.time()) - age_days * 86400)})
+            open(os.path.join(d, "out.bundle"), "w").write("b" * 4096)
+            with open(os.path.join(d, "fetch.log"), "w") as f:
+                f.write("" if fetched else "fatal: no\n")
+            return os.path.join(d, "out.bundle")
+        old, young, unfetched = job("20260101-000001-1-r", 20), job("20260101-000002-1-r", 5), job("20260101-000003-1-r", 20, False)
+        live = self.make_job("20260101-000004-1-r", {})
+        open(os.path.join(live, "out.bundle"), "w").write("b")
+        cfg = self.cfg()
+        self.assertEqual(clean.purge_bundles(cfg, yes=False, out=io.StringIO()), 1)
+        self.assertTrue(os.path.exists(old))                          # without --yes it only lists
+        self.assertEqual(clean.purge_bundles(cfg, yes=True, out=io.StringIO()), 1)
+        self.assertFalse(os.path.exists(old))
+        self.assertTrue(all(os.path.exists(x) for x in (young, unfetched, os.path.join(live, "out.bundle"))))
 
     def test_without_yes_only_lists_and_deletes_nothing(self):
         _closed, remote = self.remote_job("20260101-000000-1111", lease_age=3600, final=True)

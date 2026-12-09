@@ -31,6 +31,8 @@
  "broker.undelivered": "the worker no longer accepts messages: {text}",
  "broker.watch_dead": "the broker is gone (no END); resume with --resume {sid}",
  "broker.wrap_up": "You have reached the job cap ({reason}). Stop now: commit what you have (a WIP commit if it is unfinished), stop background tasks and give your final report with what is done, what is pending and where to resume.",
+ "clean.bundle_row": "{job}: local out.bundle of {size}, closed {age} ago",
+ "clean.bundle_removed": "{job}: local out.bundle removed ({size})",
  "clean.failed": "could not delete {job} on {node}: {err}",
  "clean.header": "JOB\tNODE\tSIZE\tAGE",
  "clean.hint": "Run again with --yes to delete them.",

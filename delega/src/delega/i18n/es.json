@@ -31,6 +31,8 @@
  "broker.undelivered": "el trabajador ya no acepta mensajes: {text}",
  "broker.watch_dead": "el broker ya no corre (sin END); retómalo con --resume {sid}",
  "broker.wrap_up": "Has llegado al tope del trabajo ({reason}). Para ahora: commitea lo que tengas (un commit WIP si está sin terminar), para las tareas en segundo plano y da tu informe final con lo hecho, lo pendiente y dónde retomarlo.",
+ "clean.bundle_row": "{job}: out.bundle local de {size}, cerrado hace {age}",
+ "clean.bundle_removed": "{job}: out.bundle local borrado ({size})",
  "clean.failed": "no se pudo borrar {job} en {node}: {err}",
  "clean.header": "TRABAJO\tNODO\tTAMAÑO\tEDAD",
  "clean.hint": "Repite con --yes para borrarlos.",

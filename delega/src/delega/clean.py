@@ -17,6 +17,7 @@ from . import jobs, remote, util
 from .i18n import t
 
 DEFAULT_OLDER_THAN_S = 3 * 24 * 3600
+BUNDLE_OLDER_THAN_S = 14 * 24 * 3600     # local out.bundle of a closed job
 _DURATION = re.compile(r"^(\d+(?:\.\d+)?)([dhmsw]?)$", re.IGNORECASE)
 _UNITS = {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
 
@@ -226,12 +227,34 @@ def clean(cfg, node_names=None, older_than_s=DEFAULT_OLDER_THAN_S, yes=False, ou
     return len(candidates)
 
 
+def purge_bundles(cfg, older_than_s=BUNDLE_OLDER_THAN_S, yes=False, out=None):
+    """List (and with yes delete) the out.bundle of closed jobs in the state dir, older than `older_than_s` and
+    whose branch was already fetched (a bundle whose fetch failed may be the only copy). Returns how many."""
+    out = out or sys.stdout
+    now, n = time.time(), 0
+    for job_dir in jobs.job_dirs(cfg):
+        path = os.path.join(job_dir, "out.bundle")
+        meta = util.read_meta(job_dir)
+        age = _end_age(meta, now)
+        if age is None or age < older_than_s or not os.path.isfile(path) or not _branch_fetched(job_dir, meta):
+            continue
+        size = os.path.getsize(path) // 1024
+        n += 1
+        if yes:
+            os.remove(path)
+        print(t("clean.bundle_removed" if yes else "clean.bundle_row", job=jobs.job_id(job_dir),
+                size=_format_size(size), age=_format_age(age)), file=out)
+    return n
+
+
 def main(argv):
     parser = argparse.ArgumentParser(prog="delega clean", description="List (and with --yes delete) old closed "
                                                               "job directories on remote host nodes.")
     parser.add_argument("--node", action="append", help="node to clean (repeatable; default: all host nodes)")
     parser.add_argument("--older-than", type=duration, default=DEFAULT_OLDER_THAN_S,
                         help="minimum age of a closed job (default: 3d)")
+    parser.add_argument("--bundles-older-than", type=duration, default=BUNDLE_OLDER_THAN_S,
+                        help="minimum age of a closed job whose local out.bundle is removed (default: 14d)")
     parser.add_argument("--yes", action="store_true", help="delete the listed directories (default: only list)")
     args = parser.parse_args(argv)
     try:
@@ -241,6 +264,7 @@ def main(argv):
         return 2
     try:
         clean(cfg, args.node, args.older_than, args.yes)
+        purge_bundles(cfg, args.bundles_older_than, args.yes)
     except _config.ConfigError as exc:
         print(f"delega: {exc}", file=sys.stderr)
         return 2

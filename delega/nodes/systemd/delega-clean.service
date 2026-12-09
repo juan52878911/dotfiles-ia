@@ -1,0 +1,7 @@
+[Unit]
+Description=delega clean: borra los directorios de trabajos cerrados en los nodos y los out.bundle locales viejos
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/delega clean --yes
