@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Fusiona settings-base.json en ~/.claude/settings.json (y limpia settings.local.json) sin pisar nada más.
-Idempotente: añade las reglas deny y los hooks que falten, deja attribution sin firmas (commit y PR), quita de allow los comodines peligrosos y solo
+Idempotente: añade las reglas deny y los hooks que falten (con la ruta absoluta del Python que lo ejecuta), retira
+los hooks que settings-base.json declara en hooks_retirados (los que ya despacha despachar.py), deja attribution sin firmas (commit y PR), quita de allow los comodines peligrosos y solo
 escribe si algo cambia (con copia .bak-dotfiles-ia la primera vez que toca cada fichero).
 Uso: fusionar-settings.py [--seco]"""
-import json, os, shutil, sys
+import json, os, re, shutil, sys
 
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings-base.json")
 CLAUDE = os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude"))
@@ -48,12 +49,29 @@ if "allow" in perm:
     perm["allow"] = [r for r in perm["allow"] if r not in quitar]
 d.setdefault("attribution", {}).update(base["attribution"])
 hooks = d.setdefault("hooks", {})
+retirados = set(base.get("hooks_retirados", []))
+
+
+def script(comando):
+    """Nombre del script de hooks/ que ejecuta un comando (sin ruta ni .py), o None."""
+    m = re.search(r"/hooks/([\w.-]+?)\.py\b", comando or "")
+    return m.group(1) if m else None
+
+
+for evento, entradas in hooks.items():           # fuera lo que ya despacha otro (despachar.py) o se retiró
+    for e in entradas:
+        e["hooks"] = [h for h in e.get("hooks", []) if script(h.get("command")) not in retirados]
+    hooks[evento] = [e for e in entradas if e.get("hooks")]
 for evento, lista in base["hooks"].items():
     actuales = hooks.setdefault(evento, [])
-    comandos = {h.get("command") for e in actuales for h in e.get("hooks", [])}
     for i, h in enumerate(lista):
-        if h["command"] not in comandos:
-            actuales.insert(i, {"matcher": h["matcher"], "hooks": [{"type": "command", "command": h["command"]}]})
+        orden = re.sub(r"^python3 ", sys.executable + " ", h["command"])
+        dueño = [x for e in actuales for x in e.get("hooks", []) if script(x.get("command")) == script(h["command"])]
+        if dueño:
+            for x in dueño:
+                x["command"] = orden             # misma ruta del hook, Python de este nodo
+        else:
+            actuales.insert(i, {"matcher": h["matcher"], "hooks": [{"type": "command", "command": orden}]})
 guardar(p, d, antes)
 
 pl = os.path.join(CLAUDE, "settings.local.json")

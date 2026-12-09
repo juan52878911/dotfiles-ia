@@ -25,14 +25,10 @@
       "Bash(zsh:*)"
     ]
   },
+  "hooks_retirados": ["damage-control", "datos-privados", "no-cat-grande", "chrono-primero", "delega-scan", "delega-pr-gate"],
   "hooks": {
     "PreToolUse": [
-      { "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit", "command": "python3 ~/.claude/hooks/damage-control.py" },
-      { "matcher": "Bash", "command": "python3 ~/.claude/hooks/datos-privados.py" },
-      { "matcher": "Bash", "command": "python3 ~/.claude/hooks/no-cat-grande.py" },
-      { "matcher": "Bash", "command": "python3 ~/.claude/hooks/chrono-primero.py" },
-      { "matcher": "Bash", "command": "python3 ~/.claude/hooks/delega-scan.py" },
-      { "matcher": "Bash", "command": "python3 ~/.claude/hooks/delega-pr-gate.py" }
+      { "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|Agent", "command": "python3 ~/.claude/hooks/despachar.py" }
     ],
     "SessionStart": [
       { "matcher": "startup|resume", "command": "python3 ~/.claude/hooks/modelo-orquestador.py" }
