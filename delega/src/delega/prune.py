@@ -14,7 +14,8 @@
 * **docker**: a compose project whose working dir is inside an ended job is stopped (restart=no) as soon
   as the job ends and removed (`down -v`) after the ttl; the build cache older than the ttl is pruned.
 
-`tick --daemon` runs it (`daemon_pass`) at most once every 24 h; a failure never stops the tick.
+`tick --daemon` runs it (`daemon_pass`) at most once every 24 h (the first time 24 h after the daemon
+first sees the memory); a failure never stops the tick.
 """
 import argparse
 import io
@@ -717,7 +718,12 @@ def daemon_pass(cfg, client, now=None):
     except Exception as e:                            # noqa: BLE001 — prune never stops the tick
         print(t("prune.daemon_error", err=e), file=sys.stderr)
     try:
-        if now - last_pass(client) < DAEMON_EVERY_S:
+        last = last_pass(client)
+        if not last:                                  # first sight of this memory: the clock starts now,
+            _set_last_pass(client, now)               # the first pass runs 24 h later (time to look first)
+            _event(cfg, client, EV_PASS, {"ts": now, "primera": True})
+            return False
+        if now - last < DAEMON_EVERY_S:
             return False
         _set_last_pass(client, now)
         _event(cfg, client, EV_PASS, {"ts": now})

@@ -386,6 +386,8 @@ class DaemonTest(PruneCase):
         t0 = time.time() + 8 * DAY
         with mock.patch.object(prune, "run", wraps=prune.run) as run, \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertFalse(prune.daemon_pass(self.cfg, c, now=t0 - DAY))   # first sight: the clock starts
+            self.assertEqual(run.call_count, 0)
             self.assertTrue(prune.daemon_pass(self.cfg, c, now=t0))
             self.assertFalse(prune.daemon_pass(self.cfg, c, now=t0 + 23 * 3600))
             self.assertTrue(prune.daemon_pass(self.cfg, c, now=t0 + 25 * 3600))
@@ -403,6 +405,7 @@ class DaemonTest(PruneCase):
         err = io.StringIO()
         with mock.patch.object(prune, "run", side_effect=RuntimeError("boom")), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            prune.daemon_pass(self.cfg, c, now=time.time() - 2 * DAY)
             self.assertTrue(prune.daemon_pass(self.cfg, c))
         self.assertIn("boom", err.getvalue())
         self.assertEqual(len(self.events("prune.error")), 1)
