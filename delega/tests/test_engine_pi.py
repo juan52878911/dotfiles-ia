@@ -15,6 +15,14 @@ from delega import jobs, util
 class PiCase(LaunchCase):
     extra_config = ""
 
+    def write_config(self):
+        super().write_config()
+        self.profile_line('allowed_engines = ["claude", "pi"]')
+
+    def profile_line(self, line):
+        txt = open(self.cfg_path).read().replace('compute = ["tool"]\n', f'compute = ["tool"]\n{line}\n', 1)
+        open(self.cfg_path, "w").write(txt)
+
     def setUp(self):
         super().setUp()
         p = mock.patch.dict(os.environ, {"DELEGA_PI_CMD": os.path.join(FAKES, "pi"),
@@ -53,6 +61,8 @@ class PiTests(PiCase):
     def test_default_model(self):
         self.assertEqual(self.run_pi()[0], 0)
         self.assertIn("minimax/MiniMax-M3", json.load(open(os.path.join(self.root, "argv.json"))))
+        launch = [f for e, f in self.events if e == "launch"][0]
+        self.assertEqual((launch["engine"], launch["model"]), ("pi", "minimax/MiniMax-M3"))
 
     def test_cap_min_cuts_the_process(self):
         os.environ["FAKE_PI_MODE"] = "hang"
@@ -72,17 +82,21 @@ class PiTests(PiCase):
 
 class PiForbiddenTests(PiCase):
     def write_config(self):
-        super().write_config()
-        txt = open(self.cfg_path).read().replace('compute = ["tool"]\n',
-                                                 'compute = ["tool"]\nforbidden_engines = ["minimax","pi"]\n', 1)
-        open(self.cfg_path, "w").write(txt)
+        LaunchCase.write_config(self)
 
-    def test_trycore_style_profile_refuses_with_rc_2(self):
+    def refused(self):
         rc, out, err = self.run_pi()
         self.assertEqual(rc, 2)
-        self.assertIn("forbids the engine", err)
+        self.assertIn("allowed_engines", err)
         self.assertEqual(jobs.job_dirs(self.cfg()), [])
         self.assertFalse(os.path.exists(os.path.join(self.root, "argv.json")))
+
+    def test_default_profile_only_allows_claude(self):
+        self.refused()
+
+    def test_old_forbidden_engines_still_vetoes(self):
+        self.profile_line('allowed_engines = ["claude", "pi"]\nforbidden_engines = ["minimax"]')
+        self.refused()
 
 
 if __name__ == "__main__":

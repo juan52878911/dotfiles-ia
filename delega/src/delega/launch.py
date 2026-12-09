@@ -640,8 +640,11 @@ class Launch:
         if not brief_text.strip():
             raise Refused(REFUSED_RC, t("launch.err.brief_empty", path=a.brief))
         # 1. profile / project
-        pname = a.profile or os.environ.get("DELEGA_PROFILE") or cfg.profile_for(repo_dir)
-        profile = cfg.profile(pname)
+        matched = cfg.matched_profile(repo_dir)
+        profile = cfg.profile(a.profile or os.environ.get("DELEGA_PROFILE") or matched or cfg.profile_for(repo_dir))
+        if matched and matched != profile["name"]:
+            raise Refused(REFUSED_RC, t("launch.err.profile_mismatch", profile=profile["name"], repo=repo_dir,
+                                        matched=matched))
         project = cfg.project_for(repo_dir)
         pol = lambda k: cfg.policy(k, profile, project)
         engine = a.engine or "claude"
@@ -775,6 +778,8 @@ class Launch:
             raise Refused(REFUSED_RC, t("engine.pi.no_kindling", node=node_name))
         argv_claude = claude_args(mode, a.resume, a.model or profile.get("model"),
                                   None if node else a.worktree)
+        self.engine_audit = {"engine": engine, "model": (self.pi_model or pi_engine.DEFAULT_MODEL) if engine == "pi"
+                             else a.model or profile.get("model")}
         util.add_meta(self.job_dir, ACCOUNT=account, CLAUDE_VERSION=p.get("claude_version") or "",
                       DELEGA_VERSION=_version(), RESUMED="1" if a.resume else "")
         if self.dbs and a.db and not kindling.is_kindling(node):
@@ -833,7 +838,7 @@ class Launch:
         job_id = jobs.job_id(self.job_dir)
         _audit(cfg, "launch", job=job_id, profile=profile["name"], account=account, node="local",
                branch=a.branch or "", base=util.read_meta(self.job_dir).get("BASE"), project=project,
-               owner=util.read_meta(self.job_dir).get("OWNER"))
+               owner=util.read_meta(self.job_dir).get("OWNER"), **self.engine_audit)
         print(t("launch.start", dir=self.job_dir, node="local", owner=util.read_meta(self.job_dir).get("OWNER"),
                 id=job_id))
         if a.engine == "pi":
@@ -901,7 +906,7 @@ class Launch:
         remote.must(remote.scp_to(node, local_sh, f"{chan}/run.sh"), "upload run.sh")
         meta = util.read_meta(self.job_dir)
         _audit(cfg, "launch", job=job_id, profile=profile["name"], account=account, node=name, branch=branch,
-               base=meta.get("BASE"), project=project, owner=meta.get("OWNER"))
+               base=meta.get("BASE"), project=project, owner=meta.get("OWNER"), **self.engine_audit)
         # detached from this connection: if the ssh drops, the worker keeps going
         remote.must(remote.ssh(node, f"S=$(command -v setsid || true); nohup $S bash -l {_home(chan + '/run.sh')} > /dev/null 2>&1 < /dev/null &"),
                     "start worker")
@@ -1007,7 +1012,7 @@ class Launch:
         _audit(cfg, "launch", job=job_id, profile=profile["name"], account=meta.get("ACCOUNT"), node=node["name"],
                branch=branch, base=meta.get("BASE"), project=project, owner=meta.get("OWNER"), vm=vm, golden=image,
                dbs=[{k: r[k] for k in ("name", "engine", "volume", "sha", "mode", "check")} for r in dbrecs] or None,
-               db_fallback=why or None)
+               db_fallback=why or None, **self.engine_audit)
         remote.must(kindling.start_worker(node, chan, token), "start worker")
         token = None
         self.started = True

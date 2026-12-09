@@ -3,7 +3,7 @@
 `python -m delega.engines.pi run <channel> <brief> -- <pi argv…>` runs Pi in the current directory (the
 worktree), translates its JSON lines into the channel files `ps`/`watch`/`spend` read: lease.json,
 state.json, progress.log, events.jsonl (raw), result.json, summary.json and rc. The wall-clock cap
-(DELEGA_JOB_MAX_MIN) kills the process. Only for personal profiles: see `refuse_reason`.
+(DELEGA_JOB_MAX_MIN) kills the process. Only for profiles that list it in `allowed_engines`: see `refuse_reason`.
 """
 import json
 import os
@@ -17,16 +17,18 @@ from .. import util
 from ..i18n import t
 
 ENGINE = "pi"
-FORBIDDEN_ALIASES = {"pi", "minimax"}
+ALIASES = {"pi", "minimax"}
 DEFAULT_MODEL = "minimax/MiniMax-M3"
 CAP_RC = 124
 
 
 def refuse_reason(profile, model=None):
-    """Why this profile may not run Pi (None = allowed): `pi` or `minimax` in its forbidden_engines."""
-    bad = {str(x).lower() for x in profile.get("forbidden_engines") or []} & FORBIDDEN_ALIASES
-    if bad:
-        return t("engine.pi.forbidden", profile=profile["name"], engines=", ".join(sorted(bad)))
+    """Why this profile may not run Pi (None = allowed). Allow-list: `pi` or `minimax` must be in its
+    allowed_engines (default ["claude"]); the old forbidden_engines still vetoes."""
+    allowed = {str(x).lower() for x in profile.get("allowed_engines") or ["claude"]}
+    forbidden = {str(x).lower() for x in profile.get("forbidden_engines") or []}
+    if not allowed & ALIASES or forbidden & ALIASES:
+        return t("engine.pi.forbidden", profile=profile["name"], engines=", ".join(sorted(allowed)))
     return None
 
 

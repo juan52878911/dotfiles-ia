@@ -179,7 +179,7 @@ class Config:
         p.setdefault("model", "sonnet")
         p.setdefault("nodes", [])
         p.setdefault("compute", [])
-        p.setdefault("forbidden_engines", [])
+        p.setdefault("allowed_engines", ["claude"])
         p.setdefault("branch_prefix", "delega/")
         return p
 
@@ -195,6 +195,14 @@ class Config:
 
     def profile_for(self, repo_dir):
         """First profile whose repo_match matches repo_dir; else the default profile."""
+        name = self.matched_profile(repo_dir)
+        if name:
+            return name
+        return self.general["default_profile"] if self.general["default_profile"] in self.profiles \
+            else next(iter(self.profiles))
+
+    def matched_profile(self, repo_dir):
+        """First profile whose repo_match matches repo_dir, or None."""
         for name, p in self.profiles.items():
             m = p.get("repo_match")
             if not m:
@@ -211,8 +219,7 @@ class Config:
                     out = ""
                 if re.search(m.get("pattern", "."), out):
                     return name
-        return self.general["default_profile"] if self.general["default_profile"] in self.profiles \
-            else next(iter(self.profiles))
+        return None
 
     # ── policy ──────────────────────────────────────────────────────────────
     def policy(self, key, profile=None, project=None, default=None):

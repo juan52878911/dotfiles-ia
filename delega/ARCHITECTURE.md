@@ -15,7 +15,7 @@ commands) and is reached through `delega <command>` (`src/delega/__main__.py`).
 - **Profile** = one account + its policy. Fields: `owner = "self"` (mandatory), `launcher`
   (argv prefix, default `["claude"]`), `config_dir` (exported as `CLAUDE_CONFIG_DIR`),
   `identity.expect_email` / `identity.expect_email_domain`, `repo_match`, `git`, `model`,
-  `nodes`, `auto_order`, `compute`, `forbidden_terms_file`, `forbidden_engines`, `node_bundle`, `policy.*`.
+  `nodes`, `auto_order`, `compute`, `forbidden_terms_file`, `allowed_engines`, `node_bundle`, `policy.*`.
   A job is born with a profile and never changes it: **no failover or rotation between
   accounts** (`config.validate()` refuses it).
 - **Node** = SSH alias + capacity: `ssh`, `max_jobs`, `min_disk_gb`, `profiles`,

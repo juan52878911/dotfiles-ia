@@ -283,6 +283,11 @@ in
           executable = true;
           text = ''
             #!/bin/sh
+            # Nada de Trycore pasa por Pi/MiniMax: se niega si algún remoto del repo actual es de Trycore.
+            if /usr/bin/git remote -v 2>/dev/null | grep -Eiq '[:/](trycore-co|juanbedoya-trycore)/'; then
+              echo "pi: este repo es de Trycore (trycore-co / juanbedoya-trycore); Pi/MiniMax no se usa aquí" >&2
+              exit 2
+            fi
             if [ -z "$MINIMAX_API_KEY" ]; then
               MINIMAX_API_KEY=$(/usr/bin/security find-generic-password -s ${cfg.pi.llavero} -w 2>/dev/null) && export MINIMAX_API_KEY
             fi

@@ -120,6 +120,20 @@ class RefusalTests(LaunchCase):
         self.assertEqual(rc, 2)
         self.assertIn("branch_prefixes", err)
 
+    def test_profile_that_does_not_match_the_repo_is_refused(self):
+        txt = open(self.cfg_path).read().replace('compute = ["tool"]\n',
+                                                 'compute = ["tool"]\nrepo_match = { git_remote = "example-org/" }\n', 1)
+        open(self.cfg_path, "w").write(txt + '\n[profiles.personal]\nowner = "self"\n')
+        sh("git", "-C", self.repo, "remote", "add", "origin", "git@github.com:example-org/api.git")
+        rc, _, err = self.run_cli([self.repo, self.brief, "--node", "local", "--profile", "personal"])
+        self.assertEqual(rc, 2)
+        self.assertIn("repo_match says 'work'", err)
+        os.environ["DELEGA_PROFILE"] = "personal"
+        rc, _, err = self.run_cli([self.repo, self.brief, "--node", "local"])
+        self.assertEqual(rc, 2)
+        self.assertIn("--profile work", err)
+        self.assertEqual(self.jobs_in_state(), [])
+
     def test_unknown_profile_is_a_config_error(self):
         rc, _, err = self.run_cli([self.repo, self.brief, "--profile", "nope"])
         self.assertEqual(rc, 3)
@@ -317,6 +331,7 @@ class LocalRunTests(LaunchCase):
         self.assertIn("cost_usd=0.5", out)
         self.assertEqual(read(os.path.join(d, "forbidden.txt")).split(), ["acmecorp"])
         self.assertEqual([e for e, _ in self.events], ["launch", "end"])
+        self.assertEqual((self.events[0][1]["engine"], self.events[0][1]["model"]), ("claude", "haiku"))
         sess = [json.loads(l) for l in open(os.path.join(self.state, "sessions.jsonl"))]
         self.assertEqual(sess[0]["node"], "local")
         self.assertTrue(sess[0]["session_id"].startswith("sess-"))
