@@ -69,4 +69,17 @@ for nombre, entrada, esperado in casos:
     print(("ok   " if ok else "FALLO"), f"{obtenido:9}", nombre)
     if a != b:
         print("   sueltos:", a, "\n   despachador:", b)
+
+# hook ausente, hook que lanza y sys.exit("texto"): el primero y el segundo bloquean con el motivo
+falsos = tempfile.mkdtemp()
+for nombre, cuerpo in (("lanza", "raise RuntimeError('roto')"), ("sale", "import sys; sys.exit('mensaje del hook')")):
+    with open(os.path.join(falsos, nombre + ".py"), "w") as f:
+        f.write(cuerpo + "\n")
+despachar.AQUI = falsos
+for nombre, rc_ok, texto in (("no-existe", 2, "despachar: no-existe falló"), ("lanza", 2, "despachar: lanza falló: roto"),
+                             ("sale", 1, "mensaje del hook")):
+    rc, _, err = despachar.ejecutar(nombre, "{}")
+    ok = rc == rc_ok and texto in err
+    fallos += not ok
+    print(("ok   " if ok else "FALLO"), f"rc={rc}", "hook", nombre, "->", err.strip()[:60])
 sys.exit(1 if fallos else 0)
