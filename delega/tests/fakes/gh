@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Fake gh for tests: `gh pr list --head <branch> --state open --json number`.
-Open PRs come from $FAKE_GH_PRS (JSON {branch: [numbers]}); $FAKE_GH_FAIL makes every call fail."""
+"""Fake gh for tests: `gh pr list -R|--repo [HOST/]OWNER/REPO --head <branch> --state open --json number`.
+Open PRs come from $FAKE_GH_PRS (JSON {branch: [numbers]}); $FAKE_GH_FAIL makes every call fail. The
+repo must be named and be $FAKE_GH_REPO (default acme/api), else it fails like gh with a wrong repo."""
 import json
 import os
 import sys
@@ -12,6 +13,12 @@ def main():
         print("gh: authentication required", file=sys.stderr)
         return 1
     if args[:2] != ["pr", "list"] or "--head" not in args:
+        return 1
+    flag = next((f for f in ("-R", "--repo") if f in args), None)
+    want = os.environ.get("FAKE_GH_REPO") or "acme/api"
+    repo = args[args.index(flag) + 1] if flag else ""
+    if repo != want and not repo.endswith("/" + want):
+        print(f"gh: could not resolve to a Repository with the name '{repo or '?'}'", file=sys.stderr)
         return 1
     head = args[args.index("--head") + 1]
     prs = json.loads(os.environ.get("FAKE_GH_PRS") or "{}").get(head, [])

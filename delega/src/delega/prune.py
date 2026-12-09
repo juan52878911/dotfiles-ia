@@ -37,7 +37,8 @@ ALWAYS_KEPT = ("main", "master")
 DAEMON_EVERY_S = 24 * 3600
 COMPOSE_EVERY_S = 600
 META_KEY = "prune.ultima"
-EV_BRANCH, EV_PASS, EV_ERROR = "prune.rama", "prune.pasada", "prune.error"
+EV_BRANCH, EV_DELETED, EV_PASS, EV_ERROR = "prune.rama", "prune.borrada", "prune.pasada", "prune.error"
+_SHA = re.compile(r"[0-9a-f]{7,40}")
 _PS_FORMAT = ('{{.ID}}\\t{{.Label "com.docker.compose.project"}}\\t'
               '{{.Label "com.docker.compose.project.working_dir"}}\\t{{.State}}')
 
@@ -150,7 +151,7 @@ def _event(cfg, client, que, datos):
     """Append one event to the org's memory, else to the audit."""
     from . import mem
     if client is None:
-        audit.record(cfg, que, **datos)
+        audit.record_checked(cfg, que, **datos)     # raises when the line is not in the audit afterwards
         return
     if client.m["local"]:
         rc, _ = client._call(lambda: client._local_rc(lambda c: mem.add_event(c, que, datos, quien=client.owner)))
@@ -239,7 +240,9 @@ def collect(cfg, client=None, exp=None):
         rama = meta.get("BRANCH")
         if not rama:
             continue
-        name = meta.get("REPO") or (_basename(meta["REPO_DIR"]) if meta.get("REPO_DIR") else "")
+        # the same key as the tasks: the repo of the checkout's `origin`, not the local folder's name
+        url = _origin_raw(os.path.expanduser(meta["REPO_DIR"])) if meta.get("REPO_DIR") else None
+        name = _basename(url) if url else (meta.get("REPO") or (_basename(meta["REPO_DIR"]) if meta.get("REPO_DIR") else ""))
         if not name:
             continue
         en = _entry(entries, name, rama)
@@ -247,7 +250,9 @@ def collect(cfg, client=None, exp=None):
         en["project"] = en["project"] or meta.get("PROJECT") or None
         if meta.get("PROFILE"):
             en["profiles"].add(meta["PROFILE"])
-        en["into"] = en["into"] or meta.get("BASE") or None
+        base = (meta.get("BASE") or "").strip()
+        if base and not _SHA.fullmatch(base):        # BASE may be the sha the job started from: not a branch
+            en["into"] = en["into"] or base
         if meta.get("REPO_DIR"):
             en["checkouts"].append(meta["REPO_DIR"])
         if meta.get("FETCHED"):
@@ -282,6 +287,23 @@ def _prefixes(cfg, en):
 def _tip_local(path, rama):
     r = _git(path, "rev-parse", "-q", "--verify", f"refs/heads/{rama}^{{commit}}")
     return r.stdout.strip() if r.returncode == 0 else None
+
+
+def _origin_raw(path):
+    """origin's URL as configured (no insteadOf rewriting), or None."""
+    if not os.path.isdir(path):
+        return None
+    r = _git(path, "config", "--get", "remote.origin.url")
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+
+def _gh_repo(url):
+    """`[HOST/]OWNER/REPO` for gh -R from a git URL, or None."""
+    m = re.match(r"^(?:[a-z+]+://)?(?:[^@/]+@)?([^:/]+)[:/](?:\d+/)?(.+?)(?:\.git)?/?$", url or "")
+    if not m or m.group(2).count("/") < 1:
+        return None
+    host, path = m.group(1), "/".join(m.group(2).split("/")[-2:])
+    return path if host == "github.com" else f"{host}/{path}"
 
 
 def _origin_url(path):
@@ -342,23 +364,28 @@ def _default_branches(cfg, en):
 
 
 def _merged_since(cfg, en, sha):
-    """Time the sha reached its `into`, or None when it is not merged (as far as the checkouts tell)."""
+    """(merged, time): merged is False when the sha is not in its `into` (as far as the checkouts tell,
+    and always when the destination branch cannot be known); time is the merge commit's, or None for a
+    fast-forward (or the tip itself), where git keeps no date of the merge."""
     for co in en["checkouts"]:
         into = en["into"]
         if not into:
             r = _git(co, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD")
-            into = r.stdout.strip().split("/", 1)[-1] if r.returncode == 0 and r.stdout.strip() else "main"
+            into = r.stdout.strip().split("/", 1)[-1] if r.returncode == 0 and r.stdout.strip() else None
+        if not into:
+            continue
         for ref in (f"refs/remotes/origin/{into}", f"refs/heads/{into}"):
             if _git(co, "rev-parse", "-q", "--verify", ref).returncode != 0:
                 continue
             if _git(co, "merge-base", "--is-ancestor", sha, ref).returncode != 0:
                 continue
-            r = _git(co, "log", "--format=%ct", "--ancestry-path", "--reverse", f"{sha}..{ref}")
-            first = r.stdout.split()[:1]
-            if first:
-                return float(first[0])
-            return _commit_ts(en, sha) or time.time()
-    return None
+            r = _git(co, "log", "--format=%ct %P", "--ancestry-path", "--topo-order", "--reverse", f"{sha}..{ref}")
+            first = r.stdout.splitlines()[:1]
+            bits = first[0].split() if first else []
+            if len(bits) > 2 and not bits[1].startswith(sha):     # a merge commit: sha came in by a parent > 1
+                return True, float(bits[0])
+            return True, None
+    return False, None
 
 
 def _commit_ts(en, sha):
@@ -370,8 +397,12 @@ def _commit_ts(en, sha):
 
 
 def _open_pr(en, site):
-    """True/False, or None when gh is missing or fails."""
-    r = _local(["gh", "pr", "list", "--head", en["rama"], "--state", "open", "--json", "number"],
+    """True/False, or None when gh is missing or fails (or the repo cannot be named: gh is always told
+    which repo with -R, never left to guess it from the folder)."""
+    repo = _gh_repo(en.get("url") or _origin_raw(site["path"]))
+    if not repo:
+        return None
+    r = _local(["gh", "pr", "list", "-R", repo, "--head", en["rama"], "--state", "open", "--json", "number"],
                cwd=site["path"], timeout=60)
     if r.returncode != 0:
         return None
@@ -382,8 +413,10 @@ def _open_pr(en, site):
 
 
 # ── the decision ─────────────────────────────────────────────────────────────────────────────
-def decide(cfg, en, protected, state, now, ttl_override, warn):
-    """{repo, rama, sha, accion: borrar|queda, motivo, fusionada, sites}. Updates `state` (last tip seen)."""
+def decide(cfg, en, protected, state, now, ttl_override, warn, busy_by_rama=None):
+    """{repo, rama, sha, accion: borrar|queda, motivo, fusionada, sites}. Updates `state` (last tip seen,
+    first time a fast-forward merge was seen). `busy_by_rama`: task states by branch name over every
+    entry, so a task protects its branch whatever the repo key of the entry."""
     d = {"repo": en["repo"], "rama": en["rama"], "sha": None, "accion": "queda", "motivo": "",
          "fusionada": False, "sites": [], "vence": None}
     rama = en["rama"]
@@ -392,7 +425,7 @@ def decide(cfg, en, protected, state, now, ttl_override, warn):
     if rama in _default_branches(cfg, en) or (en["repo"], rama) in protected:
         d["motivo"] = t("prune.why.protected")
         return d
-    busy = sorted(en["estados"] & set(PROTECTED_STATES))
+    busy = sorted((en["estados"] | set((busy_by_rama or {}).get(rama, ()))) & set(PROTECTED_STATES))
     if busy:
         d["motivo"] = t("prune.why.task", estado=", ".join(busy))
         return d
@@ -412,11 +445,16 @@ def decide(cfg, en, protected, state, now, ttl_override, warn):
         d["motivo"] = t("prune.why.moved")
         return d
     state[key] = {"sha": sha, "cambio": seen.get("cambio", 0.0)}
+    if seen.get("fusion"):
+        state[key]["fusion"] = seen["fusion"]
     changed = float(seen.get("cambio") or 0.0)
     ttl = ttl_seconds(cfg, en["project"], ttl_override)
     merged_at = en["hecha_ts"] if "hecha" in en["estados"] else None
     if merged_at is None:
-        merged_at = _merged_since(cfg, en, sha)
+        merged, merged_at = _merged_since(cfg, en, sha)
+        if merged and merged_at is None:              # fast-forward: the first time delega saw it merged
+            merged_at = float(seen.get("fusion") or now)
+            state[key]["fusion"] = merged_at
     if merged_at is not None:
         d["fusionada"] = True
         since = max(merged_at, changed)
@@ -469,6 +507,10 @@ def _delete_site(cfg, site, rama, sha, warn):
         if st.returncode != 0 or st.stdout.strip():
             warn(t("prune.worktree_dirty", rama=rama, path=wt))
             return False
+        st = _run_site(cfg, site, ["git", "-C", wt, "status", "--ignored", "--porcelain"])
+        if st.returncode != 0 or st.stdout.strip():     # `worktree remove` would delete the ignored files
+            warn(t("prune.worktree_ignored", rama=rama, path=wt))
+            return False
         r = _run_site(cfg, site, ["git", "-C", site["path"], "worktree", "remove", wt])
         if r.returncode != 0:
             warn(t("prune.worktree_dirty", rama=rama, path=wt))
@@ -494,17 +536,30 @@ def pr_gate(d, warn):
 
 
 def delete_branch(cfg, client, d, warn):
-    """Record the event and delete the branch everywhere it is. Returns the labels where it went."""
+    """Record the event and delete the branch everywhere it is. Returns the labels where it went.
+    Nothing is deleted unless the `prune.rama` record (with the sha) was written; afterwards a
+    `prune.borrada` record says where it actually went (`borrada_en`, what --restore uses)."""
     en_sites = list(d["sites"])
     if not en_sites:
         return []
     datos = {"repo": d["repo"], "rama": d["rama"], "sha": d["sha"], "fusionada": d["fusionada"],
              "donde": [s["label"] for s in en_sites]}
-    _event(cfg, client, EV_BRANCH, datos)
+    try:
+        _event(cfg, client, EV_BRANCH, datos)
+    except Exception as e:                            # noqa: BLE001 — no record, no deletion
+        warn(t("prune.record_failed", rama=d["rama"], err=e))
+        return []
     done = []
     for s in en_sites:
         if _delete_site(cfg, s, d["rama"], d["sha"], warn):
             done.append(s["label"])
+    if done:
+        gh = next((s["path"] for s in en_sites if s["kind"] == "github"), None)
+        try:
+            _event(cfg, client, EV_DELETED, {"repo": d["repo"], "rama": d["rama"], "sha": d["sha"],
+                                             "borrada_en": done, "origen": gh})
+        except Exception as e:                        # noqa: BLE001 — the prune.rama record still has the sha
+            warn(t("prune.record_failed", rama=d["rama"], err=e))
     return done
 
 
@@ -523,7 +578,8 @@ def _ended_jobs_on(cfg, node_name):
 
 
 def compose(cfg, yes, ttl_override=None, warn=None, only_stop=False, now=None):
-    """Actions on the compose projects of ended jobs: [{node, proyecto, accion, hecho}]."""
+    """Actions on the compose projects of ended jobs: [{node, proyecto, accion, ids, hecho}];
+    accion: down|stop (the whole project, `-p`), rm|stop_ids (only those containers, by id)."""
     warn = warn or (lambda m: None)
     actions, now = [], now or time.time()
     for node in _host_nodes(cfg):
@@ -537,42 +593,88 @@ def compose(cfg, yes, ttl_override=None, warn=None, only_stop=False, now=None):
             continue
         lines = r.stdout.splitlines()
         home = (lines[0] if lines else "").rstrip("/")
-        projects = {}
+        projects = {}                                  # name -> [(id, wd, live)]
         for line in lines[1:]:
             parts = line.split("\t")
             if len(parts) < 4 or not parts[1]:
                 continue
-            p = projects.setdefault(parts[1], {"wd": parts[2], "ids": [], "live": False})
-            p["ids"].append(parts[0])
-            p["live"] = p["live"] or parts[3] in ("running", "restarting")
-        for name, p in sorted(projects.items()):
-            job = None
-            for chan, end, proj in known:
-                root = f"{home}/{chan}"
-                if p["wd"] == root or p["wd"].startswith(root + "/"):
-                    job = (end, proj)
-                    break
-            if job is None or job[0] is None:
-                continue                                   # not delega's, or the job is still running
-            end, proj = job
-            expired = now - end >= ttl_seconds(cfg, proj, ttl_override)
-            if expired and not only_stop:
-                act = "down"
-                cmd = f"docker compose -p {shlex.quote(name)} down -v --remove-orphans"
-            elif p["live"]:
-                act = "stop"
-                ids = " ".join(shlex.quote(i) for i in p["ids"])
-                cmd = f"docker update --restart=no {ids} >/dev/null && docker compose -p {shlex.quote(name)} stop"
-            else:
-                continue
-            item = {"node": node["name"], "proyecto": name, "accion": act, "hecho": False}
-            if yes:
-                rr = _on(cfg, node, cmd, timeout=300)
-                item["hecho"] = rr.returncode == 0
-                if rr.returncode != 0:
-                    warn(t("prune.docker_failed", node=node["name"], err=_err(rr)))
-            actions.append(item)
+            projects.setdefault(parts[1], []).append((parts[0], parts[2], parts[3] in ("running", "restarting")))
+        for name, cs in sorted(projects.items()):
+            # a compose project name is not a job's (`wt` in every worktree, a fixed `name:`): it is
+            # grouped by (name, working dir) and `-p <name>` is used only when every container of the
+            # project is in an ended job of delega; otherwise only that job's containers, by id.
+            groups = {}
+            for cid, wd, live in cs:
+                g = groups.setdefault(wd, {"ids": [], "live": False, "job": _job_of(home, wd, known)})
+                g["ids"].append(cid)
+                g["live"] = g["live"] or live
+            ours = {wd: g for wd, g in groups.items() if g["job"] is not None and g["job"][0] is not None}
+            if not ours:
+                continue                                   # not delega's, or every job is still running
+            for g in ours.values():
+                end, proj = g["job"]
+                g["expired"] = now - end >= ttl_seconds(cfg, proj, ttl_override)
+            whole = len(ours) == len(groups)
+            gone = [g for g in ours.values() if g["expired"] and not only_stop]
+            kept = [g for g in ours.values() if not (g["expired"] and not only_stop)]
+            live = [i for g in kept if g["live"] for i in g["ids"]]
+            q = shlex.quote(name)
+            if whole and not kept:
+                plan = [("down", [i for g in gone for i in g["ids"]],
+                         f"docker compose -p {q} down -v --remove-orphans")]
+            elif whole and not gone:
+                if not live:
+                    continue
+                ids = [i for g in kept for i in g["ids"]]
+                plan = [("stop", ids, f"docker update --restart=no {_q(ids)} >/dev/null && "
+                                      f"docker compose -p {q} stop")]
+            else:                                          # shared or partly expired: by id only
+                plan = [("rm", g["ids"], None) for g in gone]
+                if live:
+                    plan.append(("stop_ids", live, f"docker update --restart=no {_q(live)} >/dev/null && "
+                                                   f"docker stop {_q(live)} >/dev/null"))
+            for act, ids, cmd in plan:
+                item = {"node": node["name"], "proyecto": name, "accion": act, "ids": ids, "hecho": False}
+                if yes:
+                    rr = _rm_by_id(cfg, node, name, ids) if act == "rm" else _on(cfg, node, cmd, timeout=300)
+                    item["hecho"] = rr.returncode == 0
+                    if rr.returncode != 0:
+                        warn(t("prune.docker_failed", node=node["name"], err=_err(rr)))
+                actions.append(item)
     return actions
+
+
+def _q(ids):
+    return " ".join(shlex.quote(i) for i in ids)
+
+
+def _job_of(home, wd, known):
+    """(END ts or None, project) of the job whose channel holds `wd`, or None when it is not delega's."""
+    for chan, end, proj in known:
+        root = f"{home}/{chan}"
+        if wd == root or wd.startswith(root + "/"):
+            return end, proj
+    return None
+
+
+def _rm_by_id(cfg, node, name, ids):
+    """`docker rm -f` of these containers and `docker volume rm` of their volumes that carry the
+    project's label (docker itself refuses a volume another container still uses)."""
+    fmt = '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}'
+    r = _on(cfg, node, f"docker inspect --format {shlex.quote(fmt)} {_q(ids)}", timeout=60)
+    if r.returncode != 0:
+        return r
+    vols = set(r.stdout.split())
+    if vols:
+        r = _on(cfg, node, "docker volume ls -q --filter "
+                           + shlex.quote(f"label=com.docker.compose.project={name}"), timeout=60)
+        if r.returncode != 0:
+            return r
+        vols &= set(r.stdout.split())
+    r = _on(cfg, node, f"docker rm -f {_q(ids)} >/dev/null", timeout=300)
+    if r.returncode != 0 or not vols:
+        return r
+    return _on(cfg, node, f"docker volume rm {_q(sorted(vols))} >/dev/null", timeout=300)
 
 
 def builder(cfg, yes, ttl_override=None, warn=None):
@@ -604,9 +706,11 @@ def run(cfg, client=None, ttl=None, yes=False, out=None, err=None, as_json=False
     now = now or time.time()
     state = _load_state(cfg)
     entries, protected, exp = collect(cfg, client)
-    ramas = []
+    ramas, busy_by_rama = [], {}
+    for en in entries.values():
+        busy_by_rama.setdefault(en["rama"], set()).update(en["estados"] & set(PROTECTED_STATES))
     for key in sorted(entries):
-        d = decide(cfg, entries[key], protected, state, now, ttl, warn)
+        d = decide(cfg, entries[key], protected, state, now, ttl, warn, busy_by_rama)
         if d is None:
             continue
         if d["accion"] == "borrar":
@@ -620,7 +724,8 @@ def run(cfg, client=None, ttl=None, yes=False, out=None, err=None, as_json=False
     carpetas = clean.clean(cfg, older_than_s=ttl_seconds(cfg, None, ttl), yes=yes, out=buf, err=buf)
     dock = compose(cfg, yes, ttl, warn, now=now)
     build = builder(cfg, yes, ttl, warn)
-    report = {"ramas": [{k: v for k, v in d.items() if k != "sites"} | {"donde": [s["label"] for s in d["sites"]]}
+    report = {"ramas": [{k: v for k, v in d.items() if k != "sites"}
+                        | {"donde": d["borrada_en"] if "borrada_en" in d else [s["label"] for s in d["sites"]]}
                         for d in ramas],
               "carpetas": carpetas, "docker": dock, "builder": build, "avisos": warnings, "yes": yes}
     if as_json:
@@ -642,7 +747,7 @@ def run(cfg, client=None, ttl=None, yes=False, out=None, err=None, as_json=False
         print(text, file=out)
     for item in dock:
         print(t("prune.docker_" + item["accion"] + ("" if yes else "_would"), node=item["node"],
-                project=item["proyecto"]), file=out)
+                project=item["proyecto"], ids=" ".join(item["ids"])), file=out)
     if build:
         print(t("prune.builder" if yes else "prune.builder_would", nodes=", ".join(b["node"] for b in build),
                 until=build[0]["until"]), file=out)
@@ -652,21 +757,39 @@ def run(cfg, client=None, ttl=None, yes=False, out=None, err=None, as_json=False
 
 
 # ── restore ──────────────────────────────────────────────────────────────────────────────────
+def _ts(v):
+    """A record's ts as epoch seconds (memory events: float; audit lines: local ISO time)."""
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        return time.mktime(time.strptime(str(v), "%Y-%m-%dT%H:%M:%S"))
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _recorded(cfg, client, rama, repo=None):
-    best = None
+    """The latest `prune.rama` record of the branch (by ts, memory and audit together), with `donde`
+    replaced by the `borrada_en` of its `prune.borrada` when there is one (where it really went)."""
     records = []
     if client is not None:
         for e in _export(client).get("eventos") or []:
-            if e.get("que") == EV_BRANCH:
-                records.append((float(e.get("ts") or 0), e.get("datos") or {}))
+            if e.get("que") in (EV_BRANCH, EV_DELETED):
+                records.append((_ts(e.get("ts")), e.get("que"), e.get("datos") or {}))
     for r in audit.read(cfg):
-        if r.get("event") == EV_BRANCH:
-            ts = r.get("ts")
-            records.append((ts if isinstance(ts, (int, float)) else 0, r))
-    for i, (ts, datos) in enumerate(records):
-        if datos.get("rama") == rama and (not repo or datos.get("repo") == repo):
-            best = datos
-    return best
+        if r.get("event") in (EV_BRANCH, EV_DELETED):
+            records.append((_ts(r.get("ts")), r.get("event"), r))
+    records.sort(key=lambda x: x[0])
+    mine = [(ts, que, d) for ts, que, d in records
+            if d.get("rama") == rama and (not repo or d.get("repo") == repo)]
+    best = next((i for i in range(len(mine) - 1, -1, -1) if mine[i][1] == EV_BRANCH), None)
+    if best is None:
+        return None
+    rec = dict(mine[best][2])
+    gone = [d for _, que, d in mine[best:] if que == EV_DELETED and d.get("sha") == rec.get("sha")]
+    if gone:
+        rec["donde"] = gone[-1].get("borrada_en") or []
+        rec["origen"] = gone[-1].get("origen")
+    return rec
 
 
 def restore(cfg, client, rama, repo=None, out=None, err=None):
@@ -677,9 +800,20 @@ def restore(cfg, client, rama, repo=None, out=None, err=None):
         return 1
     sha, name, done = rec["sha"], rec.get("repo") or "", []
     nodes = {n["name"]: n for n in _host_nodes(cfg)}
-    for where in rec.get("donde") or []:
+    wheres = rec.get("donde") or []
+    for where in [w for w in wheres if w != "github"] + [w for w in wheres if w == "github"]:
         kind, _, rest = where.partition(":")
-        if kind == "bare" and rest in nodes:
+        if kind == "github":                          # pushed from a checkout that has the commit again
+            srcs = [w.partition(":")[2] for w in done if w.partition(":")[0] in ("clone", "local")]
+            srcs += [p for p in (rec.get("origen"),) if p]
+            src = next((p for p in srcs if os.path.isdir(p) and
+                        _git(p, "cat-file", "-e", sha + "^{commit}").returncode == 0), None)
+            if not src:
+                print(t("prune.restore_failed", rama=rama, where=where, err="no checkout"), file=err)
+                continue
+            r = _local(["git", "-C", src, "push", "-q", f"--force-with-lease=refs/heads/{rama}:", "origin",
+                        f"{sha}:refs/heads/{rama}"], timeout=120, env=remote._git_env())
+        elif kind == "bare" and rest in nodes:
             node = nodes[rest]
             if rest == _self_node(cfg):
                 bare = os.path.join(os.path.expanduser("~"), node["workdir"], name + ".git")
@@ -705,6 +839,21 @@ def restore(cfg, client, rama, repo=None, out=None, err=None):
 
 # ── the daemon ───────────────────────────────────────────────────────────────────────────────
 _last_compose = {}
+
+
+def lease_held(client, ttl):
+    """Renew the lease right before the pass: True only when this owner holds it in the current
+    epoch (`ocupada` or `epoca_vieja`, rc 9, or any failure: no pass). Never raises."""
+    from . import mem
+    try:
+        if client.m["local"]:
+            rc, res = client._call(lambda: client._local_rc(
+                lambda c: mem.claim_lease(c, client.role, ttl, owner=client.owner, org=client.org)))
+        else:
+            rc, res = client._call(lambda: client._remote("claim", client.role, "--ttl", str(ttl)))
+    except Exception:                                 # noqa: BLE001
+        return False
+    return rc == mem.EXIT_OK and (res or {}).get("estado") in ("tomada", "renovada")
 
 
 def daemon_pass(cfg, client, now=None):

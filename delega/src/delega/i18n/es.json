@@ -527,5 +527,11 @@
  "prune.why.unmerged": "sin fusionar, sin actividad desde hace {age}",
  "prune.why.young": "vence en {left}",
  "prune.worktree_dirty": "{rama}: el worktree {path} tiene cambios sin commit; se salta",
- "prune.would_delete": "borraría {repo} {rama} @{sha} en {where}: {why}"
+ "prune.would_delete": "borraría {repo} {rama} @{sha} en {where}: {why}",
+ "prune.record_failed": "{rama}: no se pudo escribir su registro ({err}); no se borra",
+ "prune.worktree_ignored": "{rama}: el worktree {path} tiene ficheros ignorados que se perderían al quitarlo; se salta",
+ "prune.docker_rm": "contenedores {ids} del compose {project} borrados en {node} (proyecto compartido: por id)",
+ "prune.docker_rm_would": "se borrarían los contenedores {ids} del compose {project} en {node} (proyecto compartido: por id)",
+ "prune.docker_stop_ids": "contenedores {ids} del compose {project} detenidos en {node} (restart=no; proyecto compartido)",
+ "prune.docker_stop_ids_would": "se detendrían los contenedores {ids} del compose {project} en {node} (restart=no; proyecto compartido)"
 }

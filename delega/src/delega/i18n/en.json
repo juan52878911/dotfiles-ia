@@ -527,5 +527,11 @@
  "prune.why.unmerged": "not merged, no activity for {age}",
  "prune.why.young": "expires in {left}",
  "prune.worktree_dirty": "{rama}: worktree {path} has uncommitted changes; skipped",
- "prune.would_delete": "would delete {repo} {rama} @{sha} in {where}: {why}"
+ "prune.would_delete": "would delete {repo} {rama} @{sha} in {where}: {why}",
+ "prune.record_failed": "{rama}: its record could not be written ({err}); not deleted",
+ "prune.worktree_ignored": "{rama}: worktree {path} has ignored files that removing it would delete; skipped",
+ "prune.docker_rm": "removed containers {ids} of compose {project} on {node} (the project is shared: by id)",
+ "prune.docker_rm_would": "would remove containers {ids} of compose {project} on {node} (the project is shared: by id)",
+ "prune.docker_stop_ids": "stopped containers {ids} of compose {project} on {node} (restart=no; the project is shared)",
+ "prune.docker_stop_ids_would": "would stop containers {ids} of compose {project} on {node} (restart=no; the project is shared)"
 }
