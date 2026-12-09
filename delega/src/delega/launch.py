@@ -220,12 +220,14 @@ def broker_argv(python=None, pyz=None):
     return [sys.executable, "-m", "delega", "broker"]
 
 
-def claude_args(mode, resume, model, worktree=None):
+def claude_args(mode, resume, model, worktree=None, effort=None):
     a = ["-p", "--permission-mode", mode]
     if resume:
         a += ["--resume", resume]
     if model:
         a += ["--model", model]
+    if effort:
+        a += ["--effort", effort]
     if worktree:
         a += ["--worktree", worktree]
     return a
@@ -519,6 +521,8 @@ def build_parser():
     ap.add_argument("--mode", help="permission mode for the worker (default: policy permission_mode.default; "
                     "modes in permission_mode.deny are refused)")
     ap.add_argument("--model", help="model (default: the role's model, else the profile's)")
+    ap.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"),
+                    help="Claude Code effort level for the worker (default: the CLI's)")
     ap.add_argument("--engine", choices=("claude", "pi"), default="claude",
                     help="worker engine (default claude); pi = `pi -p --mode json` (MiniMax), personal profiles only")
     ap.add_argument("--role", help="worker (default), reviewer, summarizer…: model and cost cap from [roles.<role>]; "
@@ -787,12 +791,15 @@ class Launch:
         caps = caps_env(cfg, profile, project, a)
         if engine == "pi" and kindling.is_kindling(node):
             raise Refused(REFUSED_RC, t("engine.pi.no_kindling", node=node_name))
+        if a.effort and engine != "claude":
+            print(t("launch.effort_ignored", engine=engine), file=sys.stderr)
+            a.effort = None
         argv_claude = claude_args(mode, a.resume, a.model or profile.get("model"),
-                                  None if node else a.worktree)
+                                  None if node else a.worktree, a.effort)
         self.engine_audit = {"engine": engine, "model": (self.pi_model or pi_engine.DEFAULT_MODEL) if engine == "pi"
-                             else a.model or profile.get("model")}
+                             else a.model or profile.get("model"), "effort": a.effort}
         util.add_meta(self.job_dir, ACCOUNT=account, CLAUDE_VERSION=p.get("claude_version") or "",
-                      DELEGA_VERSION=_version(), RESUMED="1" if a.resume else "")
+                      DELEGA_VERSION=_version(), RESUMED="1" if a.resume else "", EFFORT=a.effort or "")
         if self.dbs and a.db and not kindling.is_kindling(node):
             raise Refused(REFUSED_RC, t("launch.err.db_not_kindling", node=node_name))
         if not kindling.is_kindling(node):

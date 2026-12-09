@@ -188,6 +188,7 @@
  "launch.err.kindling_resume": "--resume no va con un nodo kindling: la microVM del trabajo ya no existe",
  "launch.err.lint": "al brief le falta: {missing}. Usa la plantilla de skills/delega/templates (o --no-lint)",
  "launch.err.lint_rules": "el brief no pasa el lint ({codes}). Corrígelo, o ajusta lint.* en la política (o --no-lint)",
+ "launch.effort_ignored": "el motor {engine} no admite --effort: se ignora",
  "launch.err.local_full": "ningún nodo con hueco: {live} trabajos locales de un tope de {n} (policy max_local_jobs) y ningún otro nodo libre; espera a que acabe uno",
  "launch.err.mode_denied": "el modo de permisos '{mode}' está prohibido por policy permission_mode.deny",
  "launch.err.no_job_id": "no pude reservar un id de trabajo único",

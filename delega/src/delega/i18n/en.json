@@ -188,6 +188,7 @@
  "launch.err.kindling_resume": "--resume does not work on a kindling node: the job's microVM is gone",
  "launch.err.lint": "the brief lacks: {missing}. Use the template in skills/delega/templates (or --no-lint)",
  "launch.err.lint_rules": "the brief fails the lint ({codes}). Fix it, or adjust lint.* in the policy (or --no-lint)",
+ "launch.effort_ignored": "engine {engine} does not support --effort: ignored",
  "launch.err.local_full": "no node with room: {live} local jobs of a cap of {n} (policy max_local_jobs) and no other node free; wait for one to finish",
  "launch.err.mode_denied": "permission mode '{mode}' is denied by policy permission_mode.deny",
  "launch.err.no_job_id": "could not allocate a unique job id",

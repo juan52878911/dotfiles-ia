@@ -79,6 +79,12 @@ class PiTests(PiCase):
         self.assertEqual(rc, 3)
         self.assertEqual(util.read_json(os.path.join(self.job(), "summary.json"))["state"], "failed")
 
+    def test_effort_is_ignored_with_a_warning_on_pi(self):
+        rc, _, err = self.run_pi("--effort", "high")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("does not support --effort", err)
+        self.assertNotIn("EFFORT", {k: v for k, v in util.read_meta(self.job()).items() if v})
+
 
 class PiForbiddenTests(PiCase):
     def write_config(self):

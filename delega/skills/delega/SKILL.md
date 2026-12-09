@@ -100,7 +100,7 @@ context. If {owner} asks, hand it to a worker or leave it for the close.
    - Every worker gets the job's facts in its system prompt (`context.md`: id, node, VM, golden, profile,
      account, caps, budget, branch, databases) and `DELEGA_JOB_ID|NODE|PROFILE|BRANCH` in its environment.
 3. **Launch** with `run_in_background: true` (you are notified at the end; do not poll):
-   `delega run <repo> <brief> --node auto [--requires c] [--heavy] [--rebuild-golden] [--cap-min N] [--cap-usd N] [--cap-turns N] [--zone glob] [--role r] [--model m]`.
+   `delega run <repo> <brief> --node auto [--requires c] [--heavy] [--rebuild-golden] [--cap-min N] [--cap-usd N] [--cap-turns N] [--zone glob] [--role r] [--model m] [--effort low|medium|high|xhigh|max]`.
    Right after, arm **one** monitor: `delega watch` (only your running jobs); re-arm it only if it
    expires **while you still have live jobs**. It emits `NOTICE:milestone|blocker|question`,
    `ALERT:stall|loop|errors|no_answer|undelivered|cap|cap_cut|dead`, `RESULT` and `END`.

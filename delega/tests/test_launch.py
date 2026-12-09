@@ -203,6 +203,15 @@ class ResumeTests(LaunchCase):
         argv = json.load(open(os.path.join(self.job_dir(), "stub.json")))["argv"]
         self.assertEqual(argv[argv.index("--resume") + 1], "s-old")
 
+    def test_effort_reaches_claude_meta_and_audit(self):
+        rc, _, err = self.run_cli([self.repo, self.brief, "--node", "local", "--effort", "high"])
+        self.assertEqual(rc, 0, err)
+        argv = json.load(open(os.path.join(self.job_dir(), "stub.json")))["argv"]
+        self.assertEqual(argv[argv.index("--effort") + 1], "high")
+        self.assertEqual(util.read_meta(self.job_dir())["EFFORT"], "high")
+        self.assertEqual([f["effort"] for ev, f in self.events if ev == "launch"][-1], "high")
+        self.assertEqual(launch.claude_args("auto", None, None), ["-p", "--permission-mode", "auto"])   # none: no flag
+
     def test_recent_session_resumes_without_lint(self):
         self.finished_job("s-new", age_min=5)
         with open(self.brief, "w") as f:
