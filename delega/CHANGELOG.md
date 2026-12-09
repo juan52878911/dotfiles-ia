@@ -5,14 +5,58 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0]
+
+### Security
+- `allowed_engines` per profile (default `["claude"]`) replaces the deny-list; Pi/MiniMax needs `"pi"` there and
+  is refused in repos of a profile that forbids it. `forbidden_engines` still vetoes.
+- A `--profile` / `DELEGA_PROFILE` other than the one whose `repo_match` takes the repo is refused.
+- `git.strip_trailers` defaults to true: workers' commits lose Co-Authored-By / "Generated with" trailers.
+- Hooks: `damage-control` also catches global git options, `+branch` refspecs, `find -delete` and `~/.ssh`
+  through Bash, and warns when the local rules fail to load; the new `datos-privados` hook checks commits
+  and pushes against the private list that lives outside the repo.
+- The audit `launch` event records `engine`, `model` and, with `--effort`, the effort.
+
 ### Changed
+- Zone clash: a job whose zone overlaps a live one in the same repo is queued (rc 6, `Full`) instead of
+  refused. `reviewer` and `summarizer` are read-only and exempt. The brief lint (`lint.zone`, default
+  `error`) asks for a zone when another job is live in the repo.
+- Queue retries: an item with `--node` waits for that node and respects its `max_jobs`; each retry waits
+  twice as long (60 s up to 30 min) and a full node no longer blocks the rest of its profile.
+- Refusal audit: `refused` events carry profile, node and repo; the "full" messages state the live count
+  and the cap that was reached.
+- Kindling quota: slots on a kindling node reserve the microVM's real memory (`golden_mem`, default 4G)
+  plus 384 MiB, not a fixed 1500 MB per job. `host_mem_mb` is an optional key of the node.
+- `golden_stale` warns once per fingerprint.
+- Bundle sync writes `.delega-manifest.json`; the node drops what the bundle no longer ships (only files it
+  put there before) and `doctor` compares the manifest hash with the node's.
+- CI lives at the repo root (`working-directory: delega`), adds a job for the hook tests, pins ruff and
+  names its rules (`E4,E7,E9,F`).
+- Duplicated helpers (`globs_overlap`, `_git`, `redact`) are unified and dead code removed.
+
+### Added
+- `delega run --effort low|medium|high|xhigh|max` (claude only; other engines warn and ignore it).
+- `delega prune`: lists and, with `--yes`, deletes expired delega branches, job directories and docker
+  leftovers after 7 days; dry-run by default, refuses branches with an open PR, records the sha first and
+  can restore (`--restore`). The `tick --daemon` cycle runs it once a day.
+- `delega clean` also purges local `out.bundle` files of closed jobs older than 14 days
+  (`--bundles-older-than`); `nodes/systemd/` has a `systemd --user` timer that runs `delega clean --yes` daily.
+- Hooks: one dispatcher (`claude/hooks/despachar.py`) runs damage-control, chrono-primero, delega-scan,
+  delega-pr-gate, no-cat-grande, datos-privados and agente-modelo in one Python process; the first block
+  wins and the messages are the same. `agente-modelo` blocks an `Agent` call without `model` (except
+  `fork`). `modelo-orquestador` also warns when `modelSettings.*.autoCompactWindow` is above 300000.
+- Waves, central memory and escalation (`delega mem`, `wave`, `relevo-mem`, `tick --daemon`) and the Pi engine,
+  documented in the README and ARCHITECTURE.
+
+### Also in 0.2.0
+#### Changed
 - Engines are an allow-list: `allowed_engines` per profile, default `["claude"]`; Pi/MiniMax needs `"pi"` there.
   `forbidden_engines` is still read and vetoes.
 - `delega run` refuses a `--profile` / `DELEGA_PROFILE` other than the profile whose `repo_match` takes the repo.
 - `git.strip_trailers` defaults to true: workers' commits lose Co-Authored-By / "Generated with" trailers.
 - The audit `launch` event records `engine` and `model`.
 
-### Added
+#### Added
 - Databases in kindling jobs: `[projects."owner/repo".databases.<name>]` (postgres, mariadb, mysql, redis,
   mongo, sqlite) and `delega run --db <name>|all [--db-mode]`. The dump lives only in a kindling volume
   (`delega db volume create|refresh|rm|ls`, streamed from the host or through ssh, verified by sha256,

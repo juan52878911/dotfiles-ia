@@ -1,6 +1,6 @@
 [project]
 name = "delega"
-version = "0.1.0"
+version = "0.2.0"
 description = "Run Claude Code workers on other accounts and machines, with hard caps, budgets and a two-way channel."
 readme = "README.md"
 requires-python = ">=3.11"

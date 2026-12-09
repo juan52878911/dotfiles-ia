@@ -278,6 +278,34 @@ without an audit end, audit ends without a job dir, and jobs whose costs differ.
   identity, watched compute, claude MAJOR.MINOR, `kling ps`, free slots and the repo golden; refused nodes
   go to the audit; exit 0 when the nodes that pass have room for N jobs.
 
+### Orchestration memory, waves and escalation
+
+- `mem`: one SQLite database per organization (`flujos`, `tareas`, leases, append-only log), reached through
+  ssh (`ssh <server> delega mem <order> --json`) or locally. `MemClient` is the Python door; writes carry the owner
+  of the lease and a fenced owner gets rc 9.
+- `wave`: `plan <flujo> <ola.tsv>` validates (disjoint zones, known deps) before writing; `step <flujo>` is idempotent
+  and only moves the lowest wave that is not all `hecha`: reconcile ended jobs (`ok`/`rojo`), launch ready tasks up to
+  `--par`, integrate into `--into` one by one when the wave is green (rc 7: one fix job; rc 8: `bloqueada`). `status` reads it.
+  `jobstate` is the read-only `delega job-state` another daemon asks over ssh.
+- `queue.main_daemon` (`delega tick --daemon`): holds the org's lease (`LEASE_TTL_S`), calls `wave step` and
+  the queue's `tick` on an interval, runs `prune` once a day, and a daemon that takes the lease over asks the
+  `lanzador` host where each job stands instead of judging from its own disk.
+- `relevo`: `derive_config` (the node's config, never the keychain `token_command` nor another profile),
+  `origin` (the node's bare repo) and `escalate`: the second `rojo` of a task asks ONE capped Claude, once
+  per task. `relevo_mem` is that Claude's only door to the memory.
+- `prune`: dry-run by default; writes a `prune.rama` event with the sha before deleting, never touches a branch
+  with an open PR, a protected state or a moved tip; `--restore` recreates it.
+- `engines/pi`: the Pi engine writes the same channel files as the broker; `refuse_reason` applies
+  `allowed_engines`. `--effort` only reaches claude.
+- Queue and quota: `queue.room` honours an item's pinned `--node` and the node's `max_jobs`; a full item backs
+  off 60 s doubling to 30 min (`retry_at`, `note_full`). `quota.node_slots` on kindling reserves
+  `kindling.vm_mem_mb(node)` plus 384 MiB per job. A zone clash is a `Full` (rc 6) except for read-only roles.
+- `sync`: `stage` writes `.delega-manifest.json` (sha256 per file and an aggregate); `sync_node` runs `PRUNE_PY` on
+  the node to remove what the previous manifest had and the new one lacks (never `CLAUDE.md` or `settings.json`);
+  `bundle_hash(cfg, prof)` is what `doctor` compares with the node's manifest.
+- `clean`: `clean()` for job directories and `purge_bundles()` for local `out.bundle` of closed, fetched jobs
+  older than 14 days. `nodes/systemd/` runs it daily.
+
 ## Tests
 
 `python3 -m unittest discover -s tests` (stdlib unittest). `tests/fakes/claude` emits

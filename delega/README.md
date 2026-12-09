@@ -70,6 +70,35 @@ To add a machine, run `nodes/linux.sh` on it (or `nodes/windows-wsl/` for a Wind
 | `golden` | kindling golden images: `build` (rules bundle + the project's DB engines), `db` (databases loaded and frozen), `ls`, `rm` |
 | `sandbox` | dev microVMs on kindling: `up`, `exec`, `shell`, `env`, `freeze`, `thaw`, `save`, `rm`, `ls` |
 | `metrics` | tokens, time per activity and node resources of finished jobs |
+| `clean` / `prune` | list and delete (`--yes`) old closed job directories and local `out.bundle` files / expired delega branches, job directories and docker leftovers (7 days, dry-run by default, `--restore` brings a branch back) |
+| `mem` / `wave` / `tick --daemon` | the org's orchestration memory (SQLite), a wave of tasks driven by an idempotent `wave step`, and the daemon that runs it every 30 s |
+| `relevo-mem` | internal: the only door the escalated Claude has to the memory (`log`, `export`, `next`, `set`, `event`) |
+
+`delega run` also takes `--effort low|medium|high|xhigh|max` (claude only: Pi warns and ignores it) and
+`--engine pi` for profiles that allow it.
+
+### Orchestration without the Mac
+
+`delega mem` keeps flows, tasks, leases and a log in one SQLite file per organization, reached through ssh.
+`delega wave plan` loads a wave from a TSV (zones of one wave must be disjoint), `delega wave step` launches
+what is ready, reconciles ended jobs and moves to the next wave, and `delega tick --daemon` calls it on a loop
+while it holds the lease. If the Mac goes down, a node of the org takes the lease over (`[relevo]`); the second
+red run of a task asks one capped Claude to decide, through `relevo-mem`. The daemon also runs `prune` once a day.
+`nodes/systemd/instalar.sh` installs a `systemd --user` timer that runs `delega clean --yes` every day.
+
+### Engines and git hygiene
+
+`allowed_engines` (profile, default `["claude"]`) lists the engines a profile may use; `"pi"` must be added
+explicitly and is refused where `forbidden_engines` vetoes it. `[git] strip_trailers` (default true) removes
+Co-Authored-By and "Generated with" trailers from workers' commits. A zone clash queues the job instead of
+refusing it (read-only roles `reviewer`/`summarizer` are exempt) and `[lint] zone` asks for a zone when another job is
+live in the same repo. `nodes.<n>.host_mem_mb` (kindling) is the host memory used to count microVM slots.
+
+### Hooks
+
+The Claude hooks of the dotfiles run through one dispatcher (`claude/hooks/despachar.py` in the dotfiles repo),
+which also blocks an `Agent` call with no `model`. `delega sync` ships the bundle with a manifest: the node removes
+what the bundle stopped shipping and `delega doctor` flags a node whose manifest hash differs.
 
 The module contracts and file formats are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
