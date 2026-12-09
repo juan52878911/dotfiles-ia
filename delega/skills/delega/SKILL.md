@@ -212,7 +212,7 @@ the Claude transcripts (`--preset claude-sessions`), use it instead of reading l
 
 - **Mac**: config with every profile, the daemon (`delega tick --daemon`) and the lease holder by default.
 - **Memory server** (one small server per org, e.g. `orq@<host>`): the org's SQLite, used with `ssh host delega mem … --json`.
-- **Relevo node** (workpc / dev-vm for Trycore, the CT for personal): `delega.pyz`, the wrapper
+- **Relevo node** (a work PC or VM for the work profile, a container for personal): `delega.pyz`, the wrapper
   `~/.local/bin/delega`, a config **derived** from the Mac's (one profile, its nodes, `[memoria.<org>]`, policy;
   no keychain `token_command`, nothing of other profiles) and its own daemon.
 - Install: `delega sync --profile <p> --with-orchestrator <node>` (`--dry-run` checks the derivation), then on

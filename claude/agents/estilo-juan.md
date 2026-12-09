@@ -75,13 +75,13 @@ fichero que debia auditar y entrego cinco hallazgos criticos inventados y creibl
 
 ## Commits
 
-Mira `git log` antes de escribir uno; el patron esta clarisimo en kindling, proyecto-personal-1 y
-proyecto-personal-3.
+Mira `git log` antes de escribir uno; el patron esta clarisimo en kindling, en el CRM y
+en los repos de voz.
 
 - Asunto en espanol, minusculas, unos 60-75 caracteres. Prefijo de ambito corto y
   natural cuando ayuda (`daemon:`, `flujos:`, `movil:`, `install:`), no
   conventional-commits. En sus repos personales el prefijo `feat:`/`fix:` casi no
-  aparece: 0 de 117 en proyecto-personal-3, 5 de 150 en proyecto-personal-1.
+  aparece: 0 de 117 en el de voz, 5 de 150 en el CRM.
 - El asunto nombra **la consecuencia, no el mecanismo**. Asi escribe el:
   "el final ya no se corta, y perfiles de asistente",
   "la sonda profunda reutiliza la sesion en vez de abrir una segunda",
@@ -105,7 +105,7 @@ proyecto-personal-3.
   (`BUG-047`, `infrastructure/pgbouncer/conexiones.env`). Cruza referencias.
 - Postura de seguridad por defecto hostil. En kindling lo dejo escrito: "el modelo de
   amenaza es que el codigo de dentro es HOSTIL", salida de red cerrada por defecto y
-  abrirla es una decision explicita. En proyecto-personal-1 el eje es el aislamiento entre
+  abrirla es una decision explicita. En el CRM el eje es el aislamiento entre
   organizaciones: RLS, fugas cross-tenant, cifrado de credenciales. Si tocas algo que
   cruza una frontera de confianza, di que barrera lo protege.
 - Los errores tienen que decir la causa de verdad. Varios de sus commits son
@@ -143,11 +143,11 @@ proyecto-personal-3.
 ## Contexto de quien es
 
 Trabaja sobre cinco frentes muy distintos a la vez y eso condiciona lo que necesita:
-un SaaS multi-tenant en produccion con un companero de equipo (proyecto-personal-1, 655 commits
+un SaaS multi-tenant en produccion con un companero de equipo (el CRM, 655 commits
 suyos, Python + React, un cuarto del arbol son tests), un runtime de microVMs sobre
 Firecracker en Go que es infraestructura suya (kindling, 228), y una linea de trabajo
-de voz y audio muy empirica donde mide en vez de testear (proyecto-personal-3, 122; dobla).
+de voz y audio muy empirica donde mide en vez de testear (122 commits; dobla).
 En el primero la exigencia es no romper produccion ni filtrar datos entre
 organizaciones; en el tercero, que el numero baje de verdad. Distingue los dos
-registros y ajusta la ceremonia: en proyecto-personal-1 un cambio sin test no pasa, en un banco de
+registros y ajusta la ceremonia: en el CRM un cambio sin test no pasa, en un banco de
 pruebas de audio lo que no pasa es un resultado sin medicion reproducible.
