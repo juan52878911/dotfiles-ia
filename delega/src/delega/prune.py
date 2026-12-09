@@ -672,9 +672,9 @@ def _rm_by_id(cfg, node, name, ids):
             return r
         vols &= set(r.stdout.split())
     r = _on(cfg, node, f"docker rm -f {_q(ids)} >/dev/null", timeout=300)
-    if r.returncode != 0 or not vols:
-        return r
-    return _on(cfg, node, f"docker volume rm {_q(sorted(vols))} >/dev/null", timeout=300)
+    if r.returncode == 0 and vols:                # a volume still in use is refused: that is the guard
+        _on(cfg, node, f"docker volume rm {_q(sorted(vols))} >/dev/null 2>&1; true", timeout=300)
+    return r
 
 
 def builder(cfg, yes, ttl_override=None, warn=None):
