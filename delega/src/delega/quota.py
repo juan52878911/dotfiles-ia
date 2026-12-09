@@ -187,8 +187,9 @@ def node_slots(cfg, profile, probe=True):
                 if not res.get("ok"):
                     continue
                 if kindling.is_kindling(node):    # a microVM takes its own memory, not the host jobs' reserve
-                    if node.get("host_mem_mb"):
-                        cap = min(cap, int(node["host_mem_mb"]) // kindling.vm_mem_mb(node))
+                    mem = node.get("host_mem_mb") or res.get("mem_mb")
+                    if mem:
+                        cap = min(cap, int(mem) // kindling.vm_mem_mb(node))
                 else:
                     cap = min(cap, int(res.get("mem_mb") or 0) // reserve)
             except (AttributeError, NotImplementedError, OSError):

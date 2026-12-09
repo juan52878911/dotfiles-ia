@@ -5,11 +5,12 @@ import io
 import os
 import subprocess
 import sys
+import unittest
 from unittest import mock
 
 from launch_env import FAKES, LaunchCase, sh
 
-from delega import jobs, util
+from delega import jobs, kindling, util
 
 TOKEN = "tok-s3cret-123"
 OWNER = "tester"          # the orchestrator label of these tests ($DELEGA_OWNER)
@@ -524,6 +525,20 @@ class Kindling(KindlingCase):
         self.assertIn("kindling", err)
 
 
+class VmMemTests(unittest.TestCase):
+    def test_sizes_with_unit_suffixes(self):
+        for raw in ("4G", "4GB", "4Gi", "4GiB", "4096M", "4096MiB", "4096", "4g"):
+            self.assertEqual(kindling.vm_mem_mb({"golden_mem": raw}), 4096 + kindling.VM_OVERHEAD_MB, raw)
+        self.assertEqual(kindling.vm_mem_mb({}), 4096 + kindling.VM_OVERHEAD_MB)
+
+    def test_an_unreadable_size_warns_once_and_counts_the_default(self):
+        kindling._warned_mem.clear()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(kindling.vm_mem_mb({"golden_mem": "mucho"}), 4096 + kindling.VM_OVERHEAD_MB)
+            kindling.vm_mem_mb({"golden_mem": "mucho"})
+        self.assertEqual(err.getvalue().count("MUCHO"), 1)
+
+
 if __name__ == "__main__":
-    import unittest
     unittest.main()

@@ -20,10 +20,11 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
-from . import remote, util
+from . import i18n, remote, util
 
 DEFAULT_EGRESS = ["anthropic.com"]
 VM_PREFIX = "delega-"
@@ -241,15 +242,22 @@ VM_OVERHEAD_MB = 384          # what the host adds to a VM's memory (kling: "doe
 DEFAULT_VM_MEM = "4G"         # nodes/kindling/golden.sh builds the golden with VM_MEM=4G unless golden_mem says otherwise
 
 
+_MEM_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([KMGT]?)(?:I?B)?")
+_warned_mem = set()
+
+
 def vm_mem_mb(node):
-    """Host memory (MiB) one job VM takes: the golden's memory (golden_mem, "4G" / "4096M" / MiB) plus the host's overhead."""
+    """Host memory (MiB) one job VM takes: the golden's memory (`golden_mem`: "4G", "4GB", "4Gi", "4096M"
+    or MiB) plus the host's overhead. An unreadable value warns once and counts the default."""
     raw = str(node.get("golden_mem") or DEFAULT_VM_MEM).strip().upper()
-    unit = {"K": 1 / 1024, "M": 1, "G": 1024, "T": 1024 * 1024}.get(raw[-1:], None)
-    try:
-        mb = float(raw[:-1] if unit is not None else raw) * (unit if unit is not None else 1)
-    except ValueError:
-        mb = 4096
-    return int(mb) + VM_OVERHEAD_MB
+    m = _MEM_RE.fullmatch(raw)
+    if not m:
+        if raw not in _warned_mem:
+            _warned_mem.add(raw)
+            print(i18n.t("kindling.golden_mem_bad", value=raw, default=DEFAULT_VM_MEM), file=sys.stderr)
+        m = _MEM_RE.fullmatch(DEFAULT_VM_MEM)
+    unit = {"K": 1 / 1024, "": 1, "M": 1, "G": 1024, "T": 1024 * 1024}[m.group(2)]
+    return int(float(m.group(1)) * unit) + VM_OVERHEAD_MB
 
 
 def no_room(err):

@@ -75,6 +75,7 @@
  "doctor.hook_python": "hooks interpreter not found: {words}",
  "doctor.hook_python_ok": "hooks interpreters exist",
  "doctor.fix_hook_python": "run claude/fusionar-settings.py from dotfiles-ia again so settings.json points to a Python that exists",
+ "kindling.golden_mem_bad": "golden_mem \"{value}\" is not a size (4G, 4GB, 4Gi, 4096M): counting {default}",
  "doctor.bundle_ok": "node bundle present",
  "doctor.claude": "{where}: claude {version}",
  "doctor.claude_drift": "{where}: claude {remote} (local {local})",
