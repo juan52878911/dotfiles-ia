@@ -249,7 +249,7 @@ def push_head(repo_dir, node, job_id, git=None):
         init += f" && git -C {bare} config user.email {shlex.quote(git['user_email'])}"
     if git and git.get("user_name"):
         init += f" && git -C {bare} config user.name {shlex.quote(git['user_name'])}"
-    if git and git.get("strip_trailers"):
+    if (git or {}).get("strip_trailers", True):
         init += " && " + strip_trailers_hook(bare)
     must(ssh(node, init), "create bare repo")
     ref = f"delega-base/{job_id}"

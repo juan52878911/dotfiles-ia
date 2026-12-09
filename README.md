@@ -6,19 +6,20 @@ Mi configuración de IA en un solo sitio. De momento, Claude Code: hooks, subage
 
 | Ruta | Qué es |
 |---|---|
-| `claude/hooks/damage-control.py` | Suelo de seguridad (patrón *damage-control* de IndyDevDan): bloquea lo irreversible (`rm -rf` amplio, `git push --force`, `reset --hard`, `DROP`, borrado de discos, `curl \| sh`, escrituras en `~/.ssh`…) y pregunta antes de lo delicado (`git branch -D`, `terraform destroy`, `docker prune`…). |
+| `claude/hooks/damage-control.py` | Suelo de seguridad (patrón *damage-control* de IndyDevDan): bloquea lo irreversible (`rm -rf` amplio, `git push --force`, `reset --hard`, `DROP`, borrado de discos, `curl \| sh`, `find -delete` sobre el home o la raíz, escrituras y lecturas de claves de `~/.ssh` por Bash…, también con `git -C dir` y demás opciones globales y con refspecs `+rama`; si las reglas locales no cargan, avisa) y pregunta antes de lo delicado (`git branch -D`, `terraform destroy`, `docker prune`…). |
 | `claude/hooks/no-cat-grande.py` | Impide volcar ficheros grandes enteros al contexto. |
 | `claude/hooks/chrono-primero.py` | En repos con índice de chrono, corta una vez `git blame`, `git log -L` y `git log -- <ruta>` y propone `chrono explain`. |
 | `claude/hooks/delega-scan.py` | Antes de `git commit`, `git push` o un `gh` que publica, pasa `delega scan` por lo que sale y bloquea si hay términos prohibidos del perfil. |
 | `claude/hooks/delega-pr-gate.py` | Bloquea `gh pr create` desde `delega/*` u `orq/*` sin un `delega integrate` correcto de esa rama en su sha actual. |
 | `claude/hooks/modelo-orquestador.py` | Avisa al arrancar si una sesión orquestadora de delega usa un modelo `[1m]`. |
 | `claude/agents/` | Subagentes, cada uno con su modelo (Sonnet o Haiku; Opus queda para la sesión principal). |
-| `claude/settings-base.json` | Lo que se garantiza en `~/.claude/settings.json`: reglas `deny`, hooks y comodines que se quitan de `allow`. |
+| `claude/settings-base.json` | Lo que se garantiza en `~/.claude/settings.json`: reglas `deny`, hooks, comodines que se quitan de `allow` y `attribution` vacío (commits y PR sin firmas de Claude). |
 | `claude/fusionar-settings.py` | Fusiona lo anterior sin pisar lo que escriben Claude Code, Nod u Orbit. Idempotente. |
 | `claude/web-moderna/SKILL.md` | Skill de `web-moderna`: busca en local las 187 guías de Modern Web Guidance (Chrome) fijadas por los dotfiles, sin red ni telemetría, y las combina con el DESIGN.md de plumb. |
 | `claude/activar-plugin.py` | Declara un marketplace local de Claude Code y activa su plugin en `~/.claude` y en otros `CLAUDE_CONFIG_DIR` (con `--quitar`, retira uno anterior); lo usa `programs.dotfiles-ia.tokeneconomizer` (TokenEconomizer desde un input del flake, en todas las cuentas y en Pi). |
 | `nix/modulo.nix` | Módulo de home-manager (`programs.dotfiles-ia`). Con `chronoIa.enable`, instala `chrono-ia` (chrono sobre un índice de operaciones de IA: delega, Nod y transcripciones de Claude) y un agente de launchd que lo sincroniza cada 5 min. | Sección de diseño: con `diseno.plumb.enable`, empaqueta [plumb](https://github.com/juan52878911/plumb) (mantiene la UI fiel a su DESIGN.md, con su binario Rust compilado por Nix), lo activa en Claude Code y retira el nombre anterior (`diseno-studio`); con `diseno.webModerna.enable`, añade `web-moderna`: las guías de Modern Web Guidance de Chrome como plugin local, con una skill que las busca en los ficheros en vez de llamar a `npx …@latest`.
 | `tests/probar-damage-control.py` | Casos de prueba del hook. |
+| `tests/probar-pi-trycore.py`, `tests/probar-pi-damage-control.py` | El envoltorio `pi` se niega en repos de Trycore; la extensión de Pi bloquea si el hook falla. |
 | `delega/` | Orquestador de trabajadores de Claude Code en otras cuentas y máquinas (topes, presupuesto, cupo, auditoría). Genérico y sin datos personales: la configuración vive fuera, en `~/.config/delega`. Ver `delega/README.md`. |
 
 ## Uso con home-manager
@@ -45,12 +46,14 @@ Hosts de producción, rutas de clientes o cualquier cosa de empresa van en
   "bloquear":  [] }
 ```
 
-**Nada de Trycore se versiona aquí.** La configuración de la empresa vive en sus propios repos.
+**Nada de Trycore se versiona aquí ni pasa por Pi/MiniMax.** La configuración de la empresa vive en sus propios repos. El envoltorio `pi` se niega si un remoto del repo actual es de `trycore-co` o `juanbedoya-trycore`, y en delega Pi solo corre en perfiles que lo pongan en `allowed_engines` (por defecto solo `claude`).
 
 ## Probar
 
 ```bash
 DAMAGE_CONTROL_LOCAL=/dev/null python3 tests/probar-damage-control.py
+python3 tests/probar-pi-trycore.py
+NODE=<node >= 22.6> python3 tests/probar-pi-damage-control.py
 python3 claude/fusionar-settings.py --seco
 ```
 

@@ -233,5 +233,22 @@ class CliTests(LaunchCase):
         self.assertIn("compute broken", out.getvalue())
 
 
+class StripTrailersTests(unittest.TestCase):
+    def bare_setup(self, git):
+        sent = []
+        ok = mock.Mock(returncode=0, stdout="", stderr="")
+        with mock.patch.object(remote, "ssh", side_effect=lambda node, cmd, **k: sent.append(cmd) or ok), \
+                mock.patch.object(remote.subprocess, "run", return_value=ok):
+            remote.push_head("/x/api", {"name": "box", "ssh": "box"}, "j1", git)
+        return sent[0]
+
+    def test_on_by_default(self):
+        self.assertIn("delega-hooks/commit-msg", self.bare_setup(None))
+        self.assertIn("delega-hooks/commit-msg", self.bare_setup({"user_email": "a@example.com"}))
+
+    def test_can_be_turned_off(self):
+        self.assertNotIn("delega-hooks", self.bare_setup({"strip_trailers": False}))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fusiona settings-base.json en ~/.claude/settings.json (y limpia settings.local.json) sin pisar nada más.
-Idempotente: añade las reglas deny y los hooks que falten, quita de allow los comodines peligrosos y solo
+Idempotente: añade las reglas deny y los hooks que falten, deja attribution sin firmas (commit y PR), quita de allow los comodines peligrosos y solo
 escribe si algo cambia (con copia .bak-dotfiles-ia la primera vez que toca cada fichero).
 Uso: fusionar-settings.py [--seco]"""
 import json, os, shutil, sys
@@ -46,6 +46,7 @@ deny = perm.setdefault("deny", [])
 deny += [r for r in base["permisos"]["deny"] if r not in deny]
 if "allow" in perm:
     perm["allow"] = [r for r in perm["allow"] if r not in quitar]
+d.setdefault("attribution", {}).update(base["attribution"])
 hooks = d.setdefault("hooks", {})
 for evento, lista in base["hooks"].items():
     actuales = hooks.setdefault(evento, [])

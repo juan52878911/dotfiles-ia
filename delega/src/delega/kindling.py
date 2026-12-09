@@ -275,7 +275,7 @@ def push_head(repo_dir, node, chan, job_id, git=None, refs=()):
         setup += f" && git -C {q(wt)} config user.email {q(git['user_email'])}"
     if git and git.get("user_name"):
         setup += f" && git -C {q(wt)} config user.name {q(git['user_name'])}"
-    if git and git.get("strip_trailers"):
+    if (git or {}).get("strip_trailers", True):
         setup += " && " + remote.strip_trailers_hook(q(wt + "/.git"))
     tips = [("HEAD", ref)] + [(f"refs/heads/{r}", r) for r in refs]
     local, ship, excl = [], [], []        # local: the VM already has the commit; ship: goes in the bundle

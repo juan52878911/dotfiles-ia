@@ -45,6 +45,11 @@ config_dir = "~/.claude-work"            # exported as CLAUDE_CONFIG_DIR for eve
 identity.expect_email_domain = "example.com"
 repo_match = { git_remote = "github.com[:/]example-org/" }
 git = { user_name = "Alex Doe", user_email = "alex@example.com" }
+# git.strip_trailers (default true): a commit-msg hook on nodes drops Co-Authored-By / "Generated with"
+# trailers from the workers' commits. Set git.strip_trailers = false to keep them.
+# allowed_engines (default ["claude"]): engines this profile may run. Pi/MiniMax needs "pi" here and is
+# for personal profiles only; never add it to a profile that works on a client's or employer's repos.
+# allowed_engines = ["claude", "pi"]
 model = "sonnet"
 # branch_prefix = "chore/"   # optional: prefix of the queue/wave task branches (default "delega/");
 #                            # for a repo whose hooks only accept feature/, fix/ or chore/

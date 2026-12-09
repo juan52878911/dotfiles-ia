@@ -5,6 +5,13 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Engines are an allow-list: `allowed_engines` per profile, default `["claude"]`; Pi/MiniMax needs `"pi"` there.
+  `forbidden_engines` is still read and vetoes.
+- `delega run` refuses a `--profile` / `DELEGA_PROFILE` other than the profile whose `repo_match` takes the repo.
+- `git.strip_trailers` defaults to true: workers' commits lose Co-Authored-By / "Generated with" trailers.
+- The audit `launch` event records `engine` and `model`.
+
 ### Added
 - Databases in kindling jobs: `[projects."owner/repo".databases.<name>]` (postgres, mariadb, mysql, redis,
   mongo, sqlite) and `delega run --db <name>|all [--db-mode]`. The dump lives only in a kindling volume
