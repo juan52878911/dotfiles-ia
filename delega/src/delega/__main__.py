@@ -19,6 +19,7 @@ COMMANDS = {
     "recover":   ("jobs",      "close a remote job now: rc, branch (kling cp), scan, delete its VM"),
     "gc":        ("jobs",      "list / delete (--yes) delega VMs whose job ended or is unknown here"),
     "clean":     ("clean",     "list / delete (--yes) old closed job directories on nodes"),
+    "prune":     ("prune",     "list / delete (--yes) expired delega branches, job dirs and docker leftovers (7d)"),
     "handoff":   ("handoff",   "draft a fresh brief to continue a job without --resume"),
     "scan":      ("scan",      "look for forbidden terms in a branch, a brief or a text"),
     "queue":     ("queue",     "queue a brief with a priority / list the queue"),

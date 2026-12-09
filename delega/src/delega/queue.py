@@ -937,6 +937,9 @@ def daemon_cycle(cfg, client, ttl=LEASE_TTL_S, adopt=False):
                            reserve=reserve, unreserve=unreserve)
     print(i18n.t("tick.summary", n=started, left=len(items) - started))
     _escalate_one(cfg, client)
+    from . import prune
+    if prune.lease_held(client, ttl):          # the round may outlast the lease, or a promotion fence it
+        prune.daemon_pass(cfg, client)        # at most once a day; never raises
     return True
 
 

@@ -118,6 +118,7 @@ class Config:
         self.compute = data.get("compute") or {}
         self.projects = data.get("projects") or {}
         self.memoria = data.get("memoria") or {}
+        self.retention = _merge({"ttl": "7d"}, data.get("retention"))
         self.validate()
 
     # ── validation ──────────────────────────────────────────────────────────
@@ -243,6 +244,15 @@ class Config:
             if v is not None:
                 return v
         return base
+
+    # ── retention (delega prune) ────────────────────────────────────────────
+    def retention_ttl(self, project=None):
+        """`[projects."<p>"] ttl`, else `[retention] ttl`, else "7d" (a duration string)."""
+        if project:
+            v = (self.projects.get(project) or {}).get("ttl")
+            if v:
+                return str(v)
+        return str(self.retention.get("ttl") or "7d")
 
     # ── nodes ───────────────────────────────────────────────────────────────
     def node(self, name):

@@ -54,6 +54,30 @@ def record(cfg, event, **fields):
     return rec
 
 
+def record_checked(cfg, event, **fields):
+    """record() for callers that must not act without the line (prune deletes only what it recorded):
+    writes it, reads it back and raises OSError when it is not there. No Nod event."""
+    rec = {"ts": util.now(), "event": event}
+    rec.update({k: v for k, v in fields.items() if v is not None})
+    line = (json.dumps(rec, ensure_ascii=False) + "\n").encode("utf-8")
+    p = path(cfg)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "ab") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            f.write(line)
+            f.flush()
+            os.fsync(f.fileno())
+            end = f.tell()
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+    with open(p, "rb") as f:
+        f.seek(end - len(line))
+        if f.read(len(line)) != line:
+            raise OSError(f"{p}: the record is not there after writing it")
+    return rec
+
+
 def _owner():
     from . import jobs
     return jobs.owner_label()
