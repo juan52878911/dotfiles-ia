@@ -377,6 +377,7 @@
  "tick.launched": "lanzado {id} (pid {detail}), log {log}",
  "tick.reconciled": "reconciliar {job}: {action}",
  "tick.summary": "tick: {n} lanzados, {left} siguen en cola",
+ "tick.backoff": "{id} espera {secs} s más antes de reintentar (el nodo estaba lleno)",
  "tick.wait": "{id} espera: el perfil {profile} está bloqueado por {why}",
  "launch.ssh_retry": "ssh a {host} falló ({err}); reintento {n}/{total} en {s} s",
  "launch.disconnected": "Sin contacto con {host} durante {min} min ({err}). No se destruyó nada: el trabajador puede seguir en marcha{where}. El trabajo queda `disconnected`; cuando el host responda: delega adopt {job}  (o delega recover {job} para cerrarlo sin esperar)",

@@ -377,6 +377,7 @@
  "tick.launched": "launched {id} (pid {detail}), log {log}",
  "tick.reconciled": "reconcile {job}: {action}",
  "tick.summary": "tick: {n} launched, {left} still queued",
+ "tick.backoff": "{id} waits {secs} s more before retrying (the node was full)",
  "tick.wait": "{id} waits: profile {profile} blocked by {why}",
  "launch.ssh_retry": "ssh to {host} failed ({err}); retry {n}/{total} in {s} s",
  "launch.disconnected": "No contact with {host} for {min} min ({err}). Nothing was destroyed: the worker may still be running{where}. The job stays `disconnected`; when the host answers: delega adopt {job}  (or delega recover {job} to close it without waiting)",

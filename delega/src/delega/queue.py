@@ -120,9 +120,49 @@ def launch(cfg, item):
     return ("full", "") if rc == FULL_RC else ("failed", f"rc={rc}")
 
 
-def room(cfg, profile_name, today, cache):
-    """(ok, reason): the profile may start one more worker now."""
+RETRY_BASE_S, RETRY_MAX_S = 60, 1800
+_RETRY = {}      # item id -> (failures, not before): a daemon rebuilds its items every cycle, this survives them
+
+
+def pinned_node(args):
+    """The node a queued item fixes with --node (None for "auto" or none)."""
+    for i, a in enumerate(args):
+        val = a[7:] if a.startswith("--node=") else (args[i + 1] if a == "--node" and i + 1 < len(args) else None)
+        if val and val != "auto":
+            return val
+    return None
+
+
+def retry_at(item):
+    return max(item.get("retry_at") or 0, _RETRY.get(item["id"], (0, 0))[1])
+
+
+def note_full(item, now=None):
+    """The launch found no room: wait twice as long as the last time before trying this item again."""
+    fails = max(item.get("fails") or 0, _RETRY.get(item["id"], (0, 0))[0]) + 1
+    until = (now or time.time()) + min(RETRY_BASE_S * 2 ** (fails - 1), RETRY_MAX_S)
+    item["fails"], item["retry_at"] = fails, until
+    _RETRY[item["id"]] = (fails, until)
+
+
+def node_room(cfg, node_name, cache):
+    """(ok, reason): the node an item is pinned to has a free slot (max_jobs; max_local_jobs for local)."""
+    from . import jobs
+    live = cache.setdefault("_live", jobs.live_counts(cfg))
+    if node_name == "local":
+        return (live.get("local", 0) < cfg.policy("max_local_jobs")), "node full"
+    mx = cfg.node(node_name).get("max_jobs")
+    return (not mx or live.get(node_name, 0) < mx), "node full"
+
+
+def room(cfg, profile_name, today, cache, item=None):
+    """(ok, reason): the profile may start one more worker now, on the node the item pins if it pins one."""
     from . import quota, spend
+    node_name = pinned_node(item["args"]) if item else None
+    if node_name:
+        ok, why = node_room(cfg, node_name, cache)
+        if not ok:
+            return False, why
     if profile_name not in cache:
         cache[profile_name] = quota.capacity(cfg, profile_name)
     cap = cache[profile_name]
@@ -206,14 +246,18 @@ def launch_round(cfg, items, on_result, keep_going=None, reserve=None, unreserve
     for it in items:
         if keep_going is not None and not keep_going():
             break
+        if time.time() < retry_at(it):
+            print(i18n.t("tick.backoff", id=it["id"], secs=int(retry_at(it) - time.time())))
+            continue
         try:
             name = cfg.profile(split_run_args(it["args"]) or cfg.profile_for(it["repo"]))["name"]
-            ok, why = (False, "profile") if name in blocked else room(cfg, name, today, cache)
+            ok, why = (False, "profile") if name in blocked else room(cfg, name, today, cache, it)
         except config.ConfigError as e:
             print(i18n.t("tick.bad_item", id=it["id"], err=e), file=sys.stderr)
             continue
         if not ok:
-            blocked.add(name)
+            if why != "node full":        # a pinned node that is full does not stop the profile's other items
+                blocked.add(name)
             print(i18n.t("tick.wait", id=it["id"], profile=name, why=why))
             continue
         if reserve is not None and not reserve(it):
@@ -224,12 +268,18 @@ def launch_round(cfg, items, on_result, keep_going=None, reserve=None, unreserve
             state, detail = "failed", str(e)   # the worker never started: the task stays ours
         if state == "full":               # room() said yes but the node had none: keep it queued
             blocked.add(name)
+            note_full(it)
             if unreserve is not None:
                 unreserve(it)
             print(i18n.t("tick.wait", id=it["id"], profile=name, why="node full"))
             continue
+        _RETRY.pop(it["id"], None)
         on_result(it, state, detail)
         started += 1 if state == "launched" else 0
+        if state == "launched" and "_live" in cache:
+            node = pinned_node(it["args"])
+            if node:
+                cache["_live"][node] = cache["_live"].get(node, 0) + 1
         if state == "launched" and cache[name]["has_data"]:
             cache[name]["new"] -= 1
         elif state == "launched":

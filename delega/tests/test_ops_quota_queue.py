@@ -139,6 +139,49 @@ class QueueTest(OpsCase):
         self.assertEqual(states, {a["id"]: "launched", b["id"]: "launched", c["id"]: "queued"})
         self.assertIn("1 still queued", out)
 
+    def test_item_pinned_to_a_full_node_waits_and_does_not_block_the_rest(self):
+        repo = self.make_repo()
+        self.write_config(TOML + '[nodes.box]\nssh = "box"\nmax_jobs = 1\n')
+        cfg = self.cfg()
+        pinned = queue.add(cfg, repo, self.brief(), prio=9, run_args=["--node", "box"])
+        free = queue.add(cfg, repo, self.brief(), prio=0)
+        items = queue.read_items(cfg)
+        items[1]["id"] = free["id"] = pinned["id"] + "-b"        # ids are per second and pid
+        queue.write_items(cfg, items)
+        queue._RETRY.clear()
+        launched = []
+        cap = {"has_data": True, "new": 5, "live": 0, "slots": 5}
+        with mock.patch.object(jobs, "reconcile", lambda cfg: [], create=True), \
+                mock.patch.object(jobs, "live_counts", lambda cfg, exclude=None: {"box": 1}), \
+                mock.patch.object(queue, "launch", lambda cfg, it: (launched.append(it["id"]), ("launched", "1"))[1]), \
+                mock.patch("delega.quota.capacity", lambda cfg, name, **k: cap):
+            rc, out, _ = self.run_cli(queue.main_tick)
+        self.assertEqual(launched, [free["id"]])
+        self.assertIn(f"{pinned['id']} waits", out)
+
+    def test_full_launch_backs_off_before_the_next_try(self):
+        repo = self.make_repo()
+        cfg = self.cfg()
+        item = queue.add(cfg, repo, self.brief())
+        calls = []
+        cap = {"has_data": True, "new": 5, "live": 0, "slots": 5}
+
+        def full(cfg, it):
+            calls.append(it["id"])
+            return "full", ""
+
+        queue._RETRY.clear()
+        with mock.patch.object(queue, "launch", full), mock.patch("delega.quota.capacity", lambda cfg, name, **k: cap):
+            for _ in range(3):
+                queue.launch_round(cfg, [item], lambda *a: None)
+            self.assertEqual(calls, [item["id"]])                 # the 2nd and 3rd rounds did not even try
+            self.assertEqual(item["fails"], 1)
+            item["retry_at"] = 0
+            queue._RETRY.clear()
+            queue.launch_round(cfg, [item], lambda *a: None)
+            self.assertEqual(len(calls), 2)
+            self.assertGreater(item["retry_at"] - time.time(), queue.RETRY_BASE_S)   # twice the first wait
+
     def test_tick_respects_budget_and_adopts_orphans(self):
         repo = self.make_repo()
         cfg = self.cfg()
