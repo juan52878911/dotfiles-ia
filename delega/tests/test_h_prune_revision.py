@@ -2,7 +2,6 @@
 import io
 import json
 import os
-import subprocess
 import sys
 import time
 import unittest
@@ -124,7 +123,7 @@ class VolumesTest(g3.PruneCase):
 
 class NoOrgTest(g3.PruneCase):
     def test_prune_with_memory_and_no_org_exits_2(self):
-        out, err = io.StringIO(), io.StringIO()
+        err = io.StringIO()
         with mock.patch.dict(os.environ, {"DELEGA_ORG": ""}), \
                 mock.patch.object(config.Config, "resolve_org", side_effect=config.ConfigError("cannot tell the org")), \
                 mock.patch("sys.stderr", err), mock.patch.object(prune, "run") as run:
