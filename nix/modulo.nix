@@ -132,6 +132,8 @@ in
     {
       home.file = {
         ".claude/agents".source = enlace "claude/agents";
+        ".claude/hooks/despachar.py".source = enlace "claude/hooks/despachar.py";
+        ".claude/hooks/agente-modelo.py".source = enlace "claude/hooks/agente-modelo.py";
         ".claude/hooks/damage-control.py".source = enlace "claude/hooks/damage-control.py";
         ".claude/hooks/datos-privados.py".source = enlace "claude/hooks/datos-privados.py";
         ".claude/hooks/no-cat-grande.py".source = enlace "claude/hooks/no-cat-grande.py";
