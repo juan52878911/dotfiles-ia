@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 from ops_helpers import OpsCase, rate_limit_line
-from delega import doctor, metrics
+from delega import doctor, metrics, sync
 
 TOML = """
 [general]
@@ -123,6 +123,23 @@ class DoctorTest(OpsCase):
         self.assertIn("fix: export X=1", out)
         self.assertIn("✗ local: free disk 3 GB (min 20)", out)
         self.assertIn("✗ no forbidden-terms file", out)
+
+    def test_bundle_drift_on_a_node_is_a_warning_with_the_fix(self):
+        bundle = os.path.join(self.root, "bundle")
+        os.makedirs(bundle)
+        open(os.path.join(bundle, "CLAUDE.md"), "w").write("rules\n")
+        self.write_config(TOML + f'node_bundle = "{bundle}"\nnodes = ["box"]\n[nodes.box]\nssh = "box"\n')
+        want = sync.bundle_hash(self.cfg(), self.cfg().profile("work"))
+        for have, expect in (("old123", "rules bundle on box: node old123"), (want, None)):
+            node_probe = lambda *a, **k: self.probe(pyz_sha="", bundle_hash=have)
+            with mock.patch("delega.nodes.probe", node_probe, create=True), \
+                    mock.patch("delega.doctor.local_claude_version", lambda p: "2.0.0"):
+                rc, out, _ = self.run_doctor(self.probe())
+            if expect:
+                self.assertIn(expect, out)
+                self.assertIn("delega sync --profile work box", out)
+            else:
+                self.assertIn("✓ rules bundle on box", out)
 
     def test_all_good_with_terms_and_no_nodes(self):
         terms = os.path.join(self.root, "terms.txt")

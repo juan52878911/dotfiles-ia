@@ -68,6 +68,7 @@
  "db.why.no_golden": "no hay dorado de datos {golden}: restauro desde el volumen (lo hace delega golden db)",
  "db.why.other_dbs": "{golden} tiene otras bases ({dbs})",
  "db.why.stale": "{volume} se refrescó después de hornear {golden}: delega golden db",
+ "doctor.bundle_drift": "paquete de reglas en {where}: nodo {remote}, aquí {local}",
  "doctor.bundle_missing": "falta el bundle de nodos (los nodos trabajarían sin tus reglas)",
  "doctor.bundle_ok": "bundle de nodos presente",
  "doctor.claude": "{where}: claude {version}",

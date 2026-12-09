@@ -68,6 +68,7 @@
  "db.why.no_golden": "no data golden {golden}: restoring from the volume (delega golden db makes it)",
  "db.why.other_dbs": "{golden} holds other databases ({dbs})",
  "db.why.stale": "{volume} was refreshed after {golden} was baked: delega golden db",
+ "doctor.bundle_drift": "rules bundle on {where}: node {remote}, here {local}",
  "doctor.bundle_missing": "node bundle missing (nodes would work without your rules)",
  "doctor.bundle_ok": "node bundle present",
  "doctor.claude": "{where}: claude {version}",

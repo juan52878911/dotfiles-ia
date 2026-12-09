@@ -2,6 +2,7 @@ import nod_sandbox  # noqa: F401  (Nod events of the tests go to a temp file)
 import json
 import os
 import subprocess
+import sys
 import unittest
 from unittest import mock
 
@@ -251,8 +252,8 @@ class SyncTest(OpsCase):
         cfg = self.cfg()
         stage_dir = os.path.join(self.root, "stage")
         staged, skipped = sync.stage(cfg, cfg.profile("work"), stage_dir)
-        self.assertEqual(staged, ["claude/CLAUDE.md", "claude/agents/a.md", "claude/hooks/guard.py", "claude/settings.json",
-                                  "home/.local/x.json"])
+        self.assertEqual(staged, ["claude/.delega-manifest.json", "claude/CLAUDE.md", "claude/agents/a.md",
+                                  "claude/hooks/guard.py", "claude/settings.json", "home/.local/x.json"])
         self.assertEqual(len(skipped), 2)      # root .credentials.json is not an item, never staged
         md = open(os.path.join(stage_dir, "claude", "CLAUDE.md")).read()
         self.assertTrue(md.startswith("# My rules"))
@@ -260,6 +261,29 @@ class SyncTest(OpsCase):
         self.assertIn("120 min", md)
         self.assertIn("Never bypass hooks", md)
         self.assertNotIn("SECRET", "".join(open(os.path.join(r, f)).read() for r, _, fs in os.walk(stage_dir) for f in fs))
+
+    def test_removed_bundle_files_are_removed_from_the_node_and_only_those(self):
+        node = os.path.join(self.root, "node")
+        for rel in ("agents/gone.md", "agents/kept.md", "hooks/gone.py", "mine/own.txt", "CLAUDE.md"):
+            os.makedirs(os.path.dirname(os.path.join(node, rel)), exist_ok=True)
+            open(os.path.join(node, rel), "w").write("x")
+        old = {"files": {r: "h" for r in ("agents/gone.md", "agents/kept.md", "hooks/gone.py", "CLAUDE.md")}}
+        new = {"files": {"agents/kept.md": "h"}}
+        for name, doc in ((".delega-manifest.json", old),):
+            json.dump(doc, open(os.path.join(node, name), "w"))
+        json.dump(new, open(os.path.join(self.root, "new.json"), "w"))
+        subprocess.run([sys.executable, "-c", sync.PRUNE_PY, os.path.join(self.root, "new.json"),
+                        os.path.join(node, ".delega-manifest.json"), node], check=True)
+        left = sorted(os.path.relpath(os.path.join(r, f), node) for r, _, fs in os.walk(node) for f in fs)
+        self.assertEqual(left, [".delega-manifest.json", "CLAUDE.md", "agents/kept.md", "mine/own.txt"])
+        self.assertFalse(os.path.isdir(os.path.join(node, "hooks")))       # emptied directories go too
+
+    def test_bundle_hash_follows_the_bundle(self):
+        cfg = self.cfg()
+        h1 = sync.bundle_hash(cfg, cfg.profile("work"))
+        self.assertEqual(h1, sync.bundle_hash(cfg, cfg.profile("work")))
+        open(os.path.join(self.bundle, "agents", "a.md"), "w").write("changed\n")
+        self.assertNotEqual(h1, sync.bundle_hash(cfg, cfg.profile("work")))
 
     def test_sync_sends_tar_through_remote_and_runs_post_sync(self):
         calls = []
@@ -273,6 +297,7 @@ class SyncTest(OpsCase):
         self.assertEqual(calls[0][:2], ("scp", "box"))
         self.assertTrue(calls[0][3])
         self.assertIn('"$HOME"/.claude-work', calls[1][1])                  # config_dirs[profile]
+        self.assertIn(".delega-manifest.json", calls[1][1])                 # the removal step comes with it
         self.assertIn("echo merged", calls[2][1])                            # bundle_post_sync
         self.assertIn("synced", out)
 

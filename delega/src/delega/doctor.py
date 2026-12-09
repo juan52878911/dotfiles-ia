@@ -96,6 +96,8 @@ def check_profile(cfg, prof, repo):
             None if local_claude else i18n.t("doctor.fix_claude"))
     # nodes
     sha = local_pyz_sha()
+    from . import sync
+    want_bundle = sync.bundle_hash(cfg, prof) if prof.get("node_bundle") else None
     for node in cfg.nodes_for(prof):
         where = node["name"]
         try:
@@ -115,6 +117,11 @@ def check_profile(cfg, prof, repo):
         ps = r.get("pyz_sha")
         rep.add(OK if ps == sha else WARN, i18n.t("doctor.pyz_drift", where=where, remote=ps or "none", local=sha),
                 None if ps == sha else i18n.t("doctor.fix_pyz"))
+        if want_bundle:
+            bh = r.get("bundle_hash")
+            rep.add(OK if bh == want_bundle else WARN,
+                    i18n.t("doctor.bundle_drift", where=where, remote=bh or "none", local=want_bundle),
+                    None if bh == want_bundle else f"delega sync --profile {name} {where}")
     # quota and spend
     from . import quota, spend
     try:

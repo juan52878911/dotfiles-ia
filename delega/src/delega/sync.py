@@ -8,6 +8,8 @@ rules section rendered from the message catalog is appended to CLAUDE.md. After 
 profile's `bundle_post_sync` commands run on the node (e.g. to merge settings.json).
 Credentials are never sent: they are filtered out of the staging tree, whatever the bundle holds."""
 import fnmatch
+import hashlib
+import json
 import os
 import shlex
 import shutil
@@ -23,6 +25,32 @@ BEGIN, END = "<!-- delega:node-rules:begin -->", "<!-- delega:node-rules:end -->
 ITEMS = ("CLAUDE.md", "hooks", "agents", "skills", "rules", "commands", "output-styles", "settings.json")
 NEVER_SEND = (".credentials.json", "*credentials*", ".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed25519*",
               "application_default_credentials.json", ".netrc", "*.token", ".git")
+
+
+MANIFEST = ".delega-manifest.json"
+KEEP = ("CLAUDE.md", "settings.json")     # always shipped and merged on the node: never removed by the sync
+
+# Runs on the node: removes what an earlier sync left and this bundle no longer has. Only paths listed in the
+# node's previous manifest are touched, so whatever else lives in the config dir stays.
+PRUNE_PY = """
+import json, os, sys
+new, old, dest = sys.argv[1:4]
+try:
+    before = json.load(open(old))["files"]
+except (OSError, ValueError, KeyError):
+    before = {}
+now = json.load(open(new))["files"]
+root = os.path.normpath(os.path.expanduser(dest))
+for rel in before:
+    p = os.path.normpath(os.path.join(root, rel))
+    if rel in now or rel in %r or not p.startswith(root + os.sep) or not os.path.isfile(p):
+        continue
+    os.remove(p)
+    d = os.path.dirname(p)
+    while d != root and not os.listdir(d):
+        os.rmdir(d)
+        d = os.path.dirname(d)
+""" % (KEEP,)
 
 
 def node_rules(cfg, prof, loc=None):
@@ -83,8 +111,34 @@ def stage(cfg, prof, dest_dir):
     base = open(claude_md, encoding="utf-8").read().rstrip() + "\n\n" if os.path.exists(claude_md) else ""
     with open(claude_md, "w", encoding="utf-8") as f:
         f.write(f"{base}{BEGIN}\n{node_rules(cfg, prof).rstrip()}\n{END}\n")
+    write_manifest(os.path.join(dest_dir, "claude"))
     staged = sorted(os.path.relpath(os.path.join(r, f), dest_dir) for r, _, fs in os.walk(dest_dir) for f in fs)
     return staged, skipped
+
+
+def write_manifest(claude_dir):
+    """<claude_dir>/MANIFEST: {"files": {path: sha256}, "hash": sha256 of the file list}: what this sync manages."""
+    files = {}
+    for r, _, fs in os.walk(claude_dir):
+        for f in fs:
+            full = os.path.join(r, f)
+            with open(full, "rb") as fh:
+                files[os.path.relpath(full, claude_dir)] = hashlib.sha256(fh.read()).hexdigest()
+    digest = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:12]
+    with open(os.path.join(claude_dir, MANIFEST), "w", encoding="utf-8") as f:
+        json.dump({"files": files, "hash": digest}, f, indent=1, sort_keys=True)
+    return digest
+
+
+def bundle_hash(cfg, prof):
+    """The manifest hash `delega sync` would leave on a node for this profile (None without a bundle)."""
+    with tempfile.TemporaryDirectory(prefix="delega-sync-") as tmp:
+        try:
+            stage(cfg, prof, tmp)
+        except FileNotFoundError:
+            return None
+        with open(os.path.join(tmp, "claude", MANIFEST), encoding="utf-8") as f:
+            return json.load(f)["hash"]
 
 
 def remote_path(p):
@@ -113,6 +167,8 @@ def sync_node(cfg, prof, node, tar_path):
         f"if [ -f {dest}/CLAUDE.md ] && [ ! -f {dest}/CLAUDE.md.before-delega ] && ! grep -q 'delega:node-rules' {dest}/CLAUDE.md; "
         f"then cp {dest}/CLAUDE.md {dest}/CLAUDE.md.before-delega; fi",
         f"d=$(mktemp -d) && tar -C \"$d\" -xf {tmp_remote} --no-same-owner",
+        f"{shlex.quote(node.get('python') or 'python3')} -c {shlex.quote(PRUNE_PY)} "
+        f"\"$d\"/claude/{MANIFEST} {dest}/{MANIFEST} {dest}",
         f"cp -R \"$d\"/claude/. {dest}/",
         "if [ -d \"$d\"/home ]; then cp -R \"$d\"/home/. \"$HOME\"/; fi",
         f"rm -rf \"$d\" {tmp_remote}",

@@ -121,6 +121,11 @@ out["pyz_sha"] = ""
 if os.path.exists(pyz):
     with open(pyz, "rb") as f:
         out["pyz_sha"] = hashlib.sha256(f.read()).hexdigest()[:12]
+try:
+    with open(os.path.join(os.path.expanduser(A.get("config_dir") or "~/.claude"), ".delega-manifest.json")) as f:
+        out["bundle_hash"] = json.load(f)["hash"]
+except Exception:
+    out["bundle_hash"] = ""
 out["compute"] = {c["name"]: compute(c) for c in A.get("requires", [])}
 print(json.dumps(out))
 '''
