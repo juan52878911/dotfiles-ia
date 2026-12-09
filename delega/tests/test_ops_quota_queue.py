@@ -196,6 +196,49 @@ class QueueTest(OpsCase):
             self.assertEqual(len(calls), 2)
             self.assertGreater(item["retry_at"] - time.time(), queue.RETRY_BASE_S)   # twice the first wait
 
+    def test_backoff_survives_a_separate_tick_through_the_queue_file(self):
+        repo = self.make_repo()
+        cfg = self.cfg()
+        item = queue.add(cfg, repo, self.brief())
+        calls = []
+        cap = {"has_data": True, "new": 5, "live": 0, "slots": 5}
+
+        def full(cfg, it):
+            calls.append(it["id"])
+            return "full", ""
+
+        queue._RETRY.clear()
+        with mock.patch.object(jobs, "reconcile", lambda cfg: [], create=True), \
+                mock.patch.object(queue, "launch", full), mock.patch("delega.quota.capacity", lambda cfg, name, **k: cap):
+            self.run_cli(queue.main_tick)
+            queue._RETRY.clear()                                  # a new `delega tick` process knows nothing
+            self.run_cli(queue.main_tick)
+        self.assertEqual(calls, [item["id"]])
+        saved = queue.read_items(cfg)[0]
+        self.assertEqual(saved["fails"], 1)
+        self.assertGreater(saved["retry_at"], time.time())
+
+    def test_a_full_pinned_node_at_launch_does_not_block_the_profile(self):
+        repo = self.make_repo()
+        self.write_config(TOML + '[nodes.box]\nssh = "box"\nmax_jobs = 3\n')
+        cfg = self.cfg()
+        pinned = queue.add(cfg, repo, self.brief(), prio=9, run_args=["--node", "box"])
+        free = queue.add(cfg, repo, self.brief(), prio=0)
+        items = queue.read_items(cfg)
+        items[1]["id"] = free["id"] = pinned["id"] + "-b"
+        queue.write_items(cfg, items)
+        queue._RETRY.clear()
+        launched = []
+        cap = {"has_data": True, "new": 5, "live": 0, "slots": 5}
+
+        def launch(cfg, it):
+            launched.append(it["id"])
+            return ("full", "") if it["id"] == pinned["id"] else ("launched", "1")
+
+        with mock.patch.object(queue, "launch", launch), mock.patch("delega.quota.capacity", lambda cfg, name, **k: cap):
+            queue.launch_round(cfg, queue.pending(queue.read_items(cfg)), lambda it, st, d: it.update(state=st))
+        self.assertEqual(launched, [pinned["id"], free["id"]])
+
     def test_tick_respects_budget_and_adopts_orphans(self):
         repo = self.make_repo()
         cfg = self.cfg()

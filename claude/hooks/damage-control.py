@@ -106,7 +106,7 @@ def responder_preguntar(motivo):
 
 
 def bloquear(motivo):
-    print(f"damage-control bloqueó la acción: {motivo}. Si de verdad hace falta, pídele a Juan que la ejecute él.", file=sys.stderr)
+    print(f"damage-control bloqueó la acción: {motivo}. Si de verdad hace falta, pídele al usuario que la ejecute él.", file=sys.stderr)
     sys.exit(2)
 
 

@@ -267,7 +267,8 @@ def launch_round(cfg, items, on_result, keep_going=None, reserve=None, unreserve
         except OSError as e:
             state, detail = "failed", str(e)   # the worker never started: the task stays ours
         if state == "full":               # room() said yes but the node had none: keep it queued
-            blocked.add(name)
+            if not pinned_node(it["args"]):           # a full pinned node does not stop the profile's other items
+                blocked.add(name)
             note_full(it)
             if unreserve is not None:
                 unreserve(it)

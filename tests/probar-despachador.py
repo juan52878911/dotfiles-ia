@@ -82,4 +82,12 @@ for nombre, rc_ok, texto in (("no-existe", 2, "despachar: no-existe falló"), ("
     ok = rc == rc_ok and texto in err
     fallos += not ok
     print(("ok   " if ok else "FALLO"), f"rc={rc}", "hook", nombre, "->", err.strip()[:60])
+# en un trabajador de delega el aviso no manda hablar con nadie
+for job, quiere in (("", True), ("20261209-000000-1", False)):
+    r = subprocess.run([sys.executable, os.path.join(RAIZ, "agente-modelo.py")], capture_output=True, text=True,
+                       input=json.dumps({"tool_name": "Agent", "tool_input": {"prompt": "x"}}),
+                       env=dict(ENV, DELEGA_JOB_ID=job))
+    ok = r.returncode == 2 and (("Dile al usuario" in r.stderr) == quiere)
+    fallos += not ok
+    print(("ok   " if ok else "FALLO"), "agente-modelo", "con persona" if quiere else "en un trabajador")
 sys.exit(1 if fallos else 0)

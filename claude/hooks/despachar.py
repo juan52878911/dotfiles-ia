@@ -6,7 +6,11 @@ Gana el primer bloqueo (exit 2 o permissionDecision "deny"): sale con su stderr/
 bloquea y alguno pregunta ("ask"), responde con la primera pregunta. Los avisos de stderr de los que
 pasan se reenvían. Un hook ausente o que lanza una excepción bloquea (exit 2, `despachar: <hook> falló: <error>`):
 sin él no se sabe qué se habría decidido. Cada hook sigue funcionando suelto."""
-import io, json, os, runpy, sys
+import io
+import json
+import os
+import runpy
+import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 # (script, herramientas que mira; None = todas las del matcher)
@@ -35,7 +39,7 @@ def ejecutar(nombre, entrada):
         elif e.code is not None:                 # sys.exit("texto"): como solo, el texto va a stderr con rc 1
             rc = 1
             err.write(f"{e.code}\n")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 — un hook que se rompe bloquea con el motivo
         rc = 2
         err.write(f"despachar: {nombre} falló: {e}\n")
     finally:
