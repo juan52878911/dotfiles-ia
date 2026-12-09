@@ -33,6 +33,14 @@ versioning: [SemVer](https://semver.org/).
 - CI lives at the repo root (`working-directory: delega`), adds a job for the hook tests, pins ruff and
   names its rules (`E4,E7,E9,F`).
 - Duplicated helpers (`globs_overlap`, `_git`, `redact`) are unified and dead code removed.
+- `delega prune` only looks at the jobs of its own org, starts a branch's clock at its first sight, keeps a branch
+  whose tip no local checkout has, exits 2 when the org cannot be told, protects `rojo` tasks, pins the commit under
+  `refs/delega/pruned/<branch>` before deleting, stops compose projects without `-v` (only the volumes their
+  containers mounted are removed) and no longer runs `docker builder prune`.
+- `fusionar-settings.py` quotes the Python path and only rewrites hooks that live in `~/.claude/hooks/` or
+  `$CLAUDE_CONFIG_DIR/hooks/`; `delega doctor` checks that the interpreters of the hooks exist.
+- Sync never removes files through a symlinked directory and warns when two profiles share a config dir.
+- A kindling node without `host_mem_mb` uses the probed host memory; `golden_mem` accepts `4GB` / `4Gi`.
 
 ### Added
 - `delega run --effort low|medium|high|xhigh|max` (claude only; other engines warn and ignore it).

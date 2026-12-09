@@ -1,4 +1,6 @@
 import nod_sandbox  # noqa: F401  (Nod events of the tests go to a temp file)
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -277,6 +279,32 @@ class SyncTest(OpsCase):
         left = sorted(os.path.relpath(os.path.join(r, f), node) for r, _, fs in os.walk(node) for f in fs)
         self.assertEqual(left, [".delega-manifest.json", "CLAUDE.md", "agents/kept.md", "mine/own.txt"])
         self.assertFalse(os.path.isdir(os.path.join(node, "hooks")))       # emptied directories go too
+
+    def test_nothing_is_removed_through_a_symlinked_directory(self):
+        node, other = os.path.join(self.root, "node"), os.path.join(self.root, "elsewhere")
+        os.makedirs(os.path.join(other, "agents"))
+        open(os.path.join(other, "agents", "gone.md"), "w").write("x")
+        os.makedirs(node)
+        os.symlink(other, os.path.join(node, "linked"))
+        json.dump({"files": {"linked/agents/gone.md": "h"}}, open(os.path.join(node, ".delega-manifest.json"), "w"))
+        json.dump({"files": {}}, open(os.path.join(self.root, "new.json"), "w"))
+        subprocess.run([sys.executable, "-c", sync.PRUNE_PY, os.path.join(self.root, "new.json"),
+                        os.path.join(node, ".delega-manifest.json"), node], check=True)
+        self.assertTrue(os.path.exists(os.path.join(other, "agents", "gone.md")))
+
+    def test_two_profiles_sharing_a_config_dir_get_a_warning(self):
+        cfg = self.cfg()
+        node = dict(cfg.node("box"), config_dirs={"work": "~/.claude", "other": "~/.claude"})
+        err = io.StringIO()
+        ok = subprocess.CompletedProcess([], 0, "", "")
+        fake = mock.Mock()
+        fake.scp_to = lambda *a, **k: None
+        fake.ssh = lambda *a, **k: ok
+        with mock.patch.dict("sys.modules", {"delega.remote": fake}), mock.patch("delega.remote", fake, create=True), \
+                contextlib.redirect_stderr(err):
+            sync.sync_node(cfg, cfg.profile("work"), node, os.path.join(self.root, "x.tar"))
+        self.assertIn("other", err.getvalue())
+        self.assertIn("share", err.getvalue())
 
     def test_bundle_hash_follows_the_bundle(self):
         cfg = self.cfg()

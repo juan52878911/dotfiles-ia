@@ -41,9 +41,16 @@ except (OSError, ValueError, KeyError):
     before = {}
 now = json.load(open(new))["files"]
 root = os.path.normpath(os.path.expanduser(dest))
+def via_link(p):
+    d = os.path.dirname(p)
+    while d != root and len(d) > len(root):
+        if os.path.islink(d):
+            return True
+        d = os.path.dirname(d)
+    return False
 for rel in before:
     p = os.path.normpath(os.path.join(root, rel))
-    if rel in now or rel in %r or not p.startswith(root + os.sep) or not os.path.isfile(p):
+    if rel in now or rel in %r or not p.startswith(root + os.sep) or not os.path.isfile(p) or via_link(p):
         continue
     os.remove(p)
     d = os.path.dirname(p)
@@ -159,7 +166,12 @@ def make_tar(stage_dir, tar_path):
 
 def sync_node(cfg, prof, node, tar_path):
     from . import remote
-    cdir = (node.get("config_dirs") or {}).get(prof["name"], "~/.claude")
+    cdirs = node.get("config_dirs") or {}
+    cdir = cdirs.get(prof["name"], "~/.claude")
+    shared = sorted(p for p in {*cdirs, *(node.get("profiles") or [])}
+                    if p != prof["name"] and cdirs.get(p, "~/.claude") == cdir)
+    if shared:        # one manifest per directory: the sync of one profile would remove what the other shipped
+        print(i18n.t("sync.shared_config_dir", node=node["name"], dir=cdir, profiles=", ".join(shared)), file=sys.stderr)
     tmp_remote = f"/tmp/delega-sync-{os.getpid()}.tar"
     dest = remote_path(cdir)
     script = " && ".join([
