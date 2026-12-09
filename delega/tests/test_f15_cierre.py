@@ -192,7 +192,7 @@ class Wave(D.DaemonCase):
         with open(terms, "w") as f:
             f.write("# terms\nacmecorp\n")
         with open(self.conf, "a") as f:
-            f.write(f'\n[profiles.trycore.__x]\n')
+            f.write('\n[profiles.trycore.__x]\n')
         cfg_text = open(self.conf).read().replace('\n[profiles.trycore.__x]\n', '').replace(
             'owner = "self"\n[profiles.personal]', f'owner = "self"\nforbidden_terms_file = "{terms}"\n[profiles.personal]', 1)
         with open(self.conf, "w") as f:

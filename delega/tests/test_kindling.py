@@ -207,7 +207,9 @@ class Kindling(KindlingCase):
         real = launch.wait_and_finish
 
         def spy(cfg, job_dir, poll_s=None):
-            import io, contextlib, time
+            import io
+            import contextlib
+            import time
             time.sleep(1)
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):

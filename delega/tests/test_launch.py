@@ -9,9 +9,9 @@ import time
 import unittest
 
 try:
-    from tests.launch_env import FAKES, ROOT, BRIEF, LaunchCase, sh
+    from tests.launch_env import ROOT, BRIEF, LaunchCase, sh
 except ImportError:  # run from inside tests/
-    from launch_env import FAKES, ROOT, BRIEF, LaunchCase, sh
+    from launch_env import ROOT, BRIEF, LaunchCase, sh
 
 from delega import jobs, launch, remote, util
 

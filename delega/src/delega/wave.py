@@ -369,7 +369,6 @@ class Env:
         job id whose directory is not on this host: nothing says it failed); sha only when ok.
         With `write=False` nothing is created (`delega job-state` answers over ssh)."""
         from . import jobs, util
-        cfg = self.cfg()
         jid = task.get("job_id") or ""
         pend = jid.startswith("pend:")
         pid = int(jid.split(":")[1]) if pend else None

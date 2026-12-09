@@ -1265,7 +1265,7 @@ def cmd_promote(args, db, as_json):
                 lock = sqlite3.connect(main, timeout=BUSY_TIMEOUT_MS / 1000.0, isolation_level=None)
                 lock.row_factory = sqlite3.Row
                 lock.execute("BEGIN IMMEDIATE")
-            except sqlite3.Error as e:
+            except sqlite3.Error:
                 if lock is not None:
                     lock.close()
                     lock = None

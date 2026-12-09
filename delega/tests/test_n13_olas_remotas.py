@@ -15,7 +15,7 @@ sys.path.insert(0, SRC)
 sys.path.insert(0, HERE)
 
 import test_tick_daemon as T  # noqa: E402
-from delega import config, queue, wave  # noqa: E402
+from delega import config, wave  # noqa: E402
 
 FAKE_SSH = """#!/bin/sh
 # fake ssh: ssh -o BatchMode=yes <host> <cmd>; runs <cmd> locally (the "host" is another local base)

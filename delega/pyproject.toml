@@ -22,3 +22,9 @@ delega = ["i18n/*.json"]
 
 [tool.ruff]
 line-length = 120
+
+[tool.ruff.lint]
+# the classic default set, fixed here so a new ruff release cannot add rules by surprise
+select = ["E4", "E7", "E9", "F"]
+# the code base writes compact one-liners and short names on purpose
+ignore = ["E701", "E702", "E731", "E741"]

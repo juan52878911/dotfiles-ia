@@ -12,6 +12,9 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         python: ["3.11", "3.13"]
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: delega
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,6 +31,23 @@ jobs:
       - name: Run the pyz
         run: python3 dist/delega.pyz version
 
+  hooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Hook tests (tests/probar-*.py)
+        run: |
+          for t in tests/probar-*.py; do
+            echo "== $t"
+            python3 "$t" || exit 1
+          done
+
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -36,6 +56,8 @@ jobs:
         with:
           python-version: "3.13"
       - name: ruff
-        run: pip install ruff && ruff check .
+        working-directory: delega
+        run: pip install ruff==0.17.2 && ruff check .
       - name: shellcheck
-        run: shellcheck nodes/*.sh nodes/windows-wsl/*.sh
+        working-directory: delega
+        run: shellcheck nodes/*.sh nodes/windows-wsl/*.sh nodes/systemd/*.sh
