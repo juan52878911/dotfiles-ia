@@ -345,10 +345,16 @@ def fetch_branch(repo_dir, node, chan, job_dir, branch):
 
 
 def start_worker(node, chan, token):
-    """Start run.sh detached inside the VM with the token in its environment (via ssh stdin)."""
+    """Start run.sh detached inside the VM with the token in its environment (via ssh stdin).
+
+    A VM restored from a golden snapshot keeps the clock of the moment the golden was made; days later
+    TLS to the API fails ("certificate is not yet valid"). So the guest clock is set to the host's first
+    (as root, before runuser drops to the VM user); a failure there is ignored."""
     q, home, var = shlex.quote, remote.vm_home(node), token_env(node)
-    inner = (f"setsid nohup runuser -u {q(remote.vm_user(node))} -- env HOME={q(home)} "
+    inner = ('date -u -s "@$DELEGA_HOST_NOW" >/dev/null 2>&1 || true; '
+             f"setsid nohup runuser -u {q(remote.vm_user(node))} -- env HOME={q(home)} "
              f"bash -l {q(remote.vm_path(node, chan + '/run.sh'))} >/dev/null 2>&1 </dev/null &")
-    cmd = (f"IFS= read -r {var}; export {var}; kling exec -e {var} -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 "
+    cmd = (f"IFS= read -r {var}; export {var}; DELEGA_HOST_NOW=$(date +%s); export DELEGA_HOST_NOW; "
+           f"kling exec -e {var} -e DELEGA_HOST_NOW -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 "
            f"-w {q(home)} {q(node['vm'])} -- sh -c {q(inner)}")
     return remote.ssh(remote.host_node(node), cmd, input=token + "\n", timeout=60)
