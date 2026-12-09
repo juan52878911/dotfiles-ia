@@ -133,5 +133,15 @@ caso('modelo: trabajador de delega', aviso(r), 'calla')
 r, _ = hook('modelo-orquestador.py', '', ev=dict(ev('opus[1m]'), cwd=tmp))
 caso('modelo: carpeta ajena', aviso(r), 'calla')
 
+cfgdir = tempfile.mkdtemp()
+def ventana(w, m='claude-opus-5-5'):
+    with open(os.path.join(cfgdir, 'settings.json'), 'w') as f:
+        json.dump({'modelSettings': {'claude-opus-5-5': {'autoCompactWindow': w}}}, f)
+    return hook('modelo-orquestador.py', '', ev=ev(m), env={'CLAUDE_CONFIG_DIR': cfgdir})[0]
+avisa_w = lambda r: 'avisa' if 'autoCompactWindow' in r.stdout else 'calla'
+caso('modelo: autoCompactWindow 500000', avisa_w(ventana(500000)), 'avisa')
+caso('modelo: autoCompactWindow 200000', avisa_w(ventana(200000)), 'calla')
+caso('modelo: ventana larga de otro modelo', avisa_w(ventana(500000, 'claude-haiku-5-5')), 'calla')
+
 print('fallos:', fallos)
 sys.exit(1 if fallos else 0)
