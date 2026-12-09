@@ -154,7 +154,7 @@ def _format_age(seconds):
     return f"{seconds:.0f}s"
 
 
-def clean(cfg, node_names=None, older_than_s=DEFAULT_OLDER_THAN_S, yes=False, out=None, err=None):
+def clean(cfg, node_names=None, older_than_s=DEFAULT_OLDER_THAN_S, yes=False, out=None, err=None, org=None):
     """List (and with yes delete) eligible old job directories on host-backed nodes.
 
     Returns the number of eligible directories.  A node that cannot be checked is never
@@ -174,7 +174,7 @@ def clean(cfg, node_names=None, older_than_s=DEFAULT_OLDER_THAN_S, yes=False, ou
     for job_dir in jobs.job_dirs(cfg):
         meta = util.read_meta(job_dir)
         node_name = meta.get("NODE")
-        if node_name not in nodes:
+        if node_name not in nodes or not jobs.in_org(cfg, meta, org):
             continue
         age = _end_age(meta, now)
         if age is None or age < older_than_s:

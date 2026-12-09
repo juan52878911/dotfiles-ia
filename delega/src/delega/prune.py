@@ -31,7 +31,7 @@ from . import audit, clean, jobs, remote, util
 from . import config as _config
 from .i18n import t
 
-PROTECTED_STATES = ("pendiente", "lanzada", "ok", "arreglo")
+PROTECTED_STATES = ("pendiente", "lanzada", "ok", "arreglo", "rojo")
 DEFAULT_PREFIXES = ("claude/", "delega/")
 ALWAYS_KEPT = ("main", "master")
 DAEMON_EVERY_S = 24 * 3600
@@ -235,10 +235,11 @@ def collect(cfg, client=None, exp=None):
             paths = relevo.node_paths(cfg, fl["repo"])
             if paths and os.path.isdir(paths[1]):
                 en["checkouts"].append(paths[1])
+    org = client.org if client is not None else None
     for job_dir in jobs.job_dirs(cfg):
         meta = util.read_meta(job_dir)
         rama = meta.get("BRANCH")
-        if not rama:
+        if not rama or not jobs.in_org(cfg, meta, org):
             continue
         # the same key as the tasks: the repo of the checkout's `origin`, not the local folder's name
         url = _origin_raw(os.path.expanduser(meta["REPO_DIR"])) if meta.get("REPO_DIR") else None
@@ -396,6 +397,13 @@ def _commit_ts(en, sha):
     return 0.0
 
 
+def _anchor_path(en, found, sha):
+    """A local checkout that has the commit `sha` (or None)."""
+    paths = [s["path"] for s in found if not s["node"]] + list(en.get("checkouts", ()))
+    return next((p for p in paths if os.path.isdir(p)
+                 and _git(p, "cat-file", "-e", f"{sha}^{{commit}}").returncode == 0), None)
+
+
 def _open_pr(en, site):
     """True/False, or None when gh is missing or fails (or the repo cannot be named: gh is always told
     which repo with -R, never left to guess it from the folder)."""
@@ -407,7 +415,7 @@ def _open_pr(en, site):
     if r.returncode != 0:
         return None
     try:
-        return bool(json.loads(r.stdout or "[]"))
+        return bool(json.loads(r.stdout))              # empty output is not "no PR": gh did not answer
     except ValueError:
         return None
 
@@ -439,15 +447,20 @@ def decide(cfg, en, protected, state, now, ttl_override, warn, busy_by_rama=None
     d["sha"], d["sites"] = sha, found
     key = f"{en['repo']}:{rama}"
     seen = state.get(key) or {}
+    if not any(s["node"] for s in found) and not _anchor_path(en, found, sha):   # tip only on a remote: unknown here
+        state[key] = {"sha": sha, "cambio": seen.get("cambio", now)}
+        d["motivo"] = t("prune.why.unknown_sha")
+        return d
     last = seen.get("sha") or en["fetched"]
     if last and not (sha.startswith(last) or last.startswith(sha)):
         state[key] = {"sha": sha, "cambio": now}
         d["motivo"] = t("prune.why.moved")
         return d
-    state[key] = {"sha": sha, "cambio": seen.get("cambio", 0.0)}
+    # first sight (no state, never fetched): the clock starts now, not at the epoch
+    state[key] = {"sha": sha, "cambio": seen.get("cambio", 0.0 if en["fetched"] else now)}
     if seen.get("fusion"):
         state[key]["fusion"] = seen["fusion"]
-    changed = float(seen.get("cambio") or 0.0)
+    changed = float(state[key]["cambio"])
     ttl = ttl_seconds(cfg, en["project"], ttl_override)
     merged_at = en["hecha_ts"] if "hecha" in en["estados"] else None
     if merged_at is None:
@@ -481,6 +494,8 @@ def _run_site(cfg, site, argv):
 
 def _worktrees(cfg, site, rama):
     r = _run_site(cfg, site, ["git", "-C", site["path"], "worktree", "list", "--porcelain"])
+    if r.returncode != 0:
+        return None
     out, cur = [], None
     for line in r.stdout.splitlines():
         if line.startswith("worktree "):
@@ -490,9 +505,19 @@ def _worktrees(cfg, site, rama):
     return out
 
 
-def _delete_site(cfg, site, rama, sha, warn):
-    """True when the branch is gone from the site."""
+def _anchor(cfg, site, rama, sha):
+    """Keep the commit reachable from refs/delega/pruned/<rama> in the site's own repository, so that no
+    gc (nor the purge of a job's out.bundle) leaves `--restore` without a copy. True when anchored."""
+    r = _run_site(cfg, site, ["git", "-C", site["path"], "update-ref", f"refs/delega/pruned/{rama}", sha])
+    return r.returncode == 0
+
+
+def _delete_site(cfg, site, rama, sha, warn, anchored=False):
+    """True when the branch is gone from the site. GitHub goes last and only once some site keeps the commit."""
     if site["kind"] == "github":
+        if not anchored and not _anchor(cfg, site, rama, sha):
+            warn(t("prune.site_failed", rama=rama, where=site["label"], err="refs/delega/pruned"))
+            return False
         r = _local(["git", "-C", site["path"], "push", "-q", f"--force-with-lease=refs/heads/{rama}:{sha}",
                     "origin", "--delete", rama], timeout=120, env=remote._git_env())
         if r.returncode != 0:
@@ -502,7 +527,14 @@ def _delete_site(cfg, site, rama, sha, warn):
     if site["tip"] != sha:
         warn(t("prune.site_differs", rama=rama, where=site["label"]))
         return False
-    for wt in _worktrees(cfg, site, rama):
+    if not _anchor(cfg, site, rama, sha):
+        warn(t("prune.site_failed", rama=rama, where=site["label"], err="refs/delega/pruned"))
+        return False
+    wts = _worktrees(cfg, site, rama)
+    if wts is None:                                   # cannot tell whether a worktree holds the branch
+        warn(t("prune.site_failed", rama=rama, where=site["label"], err="git worktree list"))
+        return False
+    for wt in wts:
         st = _run_site(cfg, site, ["git", "-C", wt, "status", "--porcelain"])
         if st.returncode != 0 or st.stdout.strip():
             warn(t("prune.worktree_dirty", rama=rama, path=wt))
@@ -550,8 +582,8 @@ def delete_branch(cfg, client, d, warn):
         warn(t("prune.record_failed", rama=d["rama"], err=e))
         return []
     done = []
-    for s in en_sites:
-        if _delete_site(cfg, s, d["rama"], d["sha"], warn):
+    for s in sorted(en_sites, key=lambda s: s["kind"] == "github"):
+        if _delete_site(cfg, s, d["rama"], d["sha"], warn, anchored=bool(done)):
             done.append(s["label"])
     if done:
         gh = next((s["path"] for s in en_sites if s["kind"] == "github"), None)
@@ -564,12 +596,12 @@ def delete_branch(cfg, client, d, warn):
 
 
 # ── docker ───────────────────────────────────────────────────────────────────────────────────
-def _ended_jobs_on(cfg, node_name):
+def _ended_jobs_on(cfg, node_name, org=None):
     """[(channel, END ts, project)] of this node's jobs (None END: still running)."""
     out = []
     for job_dir in jobs.job_dirs(cfg):
         meta = util.read_meta(job_dir)
-        if meta.get("NODE") != node_name or not meta.get("CHANNEL"):
+        if meta.get("NODE") != node_name or not meta.get("CHANNEL") or not jobs.in_org(cfg, meta, org):
             continue
         age = clean._end_age(meta)
         out.append((meta["CHANNEL"].strip("/"), None if age is None else time.time() - age,
@@ -577,13 +609,13 @@ def _ended_jobs_on(cfg, node_name):
     return out
 
 
-def compose(cfg, yes, ttl_override=None, warn=None, only_stop=False, now=None):
+def compose(cfg, yes, ttl_override=None, warn=None, only_stop=False, now=None, org=None):
     """Actions on the compose projects of ended jobs: [{node, proyecto, accion, ids, hecho}];
     accion: down|stop (the whole project, `-p`), rm|stop_ids (only those containers, by id)."""
     warn = warn or (lambda m: None)
     actions, now = [], now or time.time()
     for node in _host_nodes(cfg):
-        known = _ended_jobs_on(cfg, node["name"])
+        known = _ended_jobs_on(cfg, node["name"], org)
         if not known:
             continue
         r = _on(cfg, node, f'echo "$HOME"; docker ps -a --filter label=com.docker.compose.project '
@@ -621,7 +653,7 @@ def compose(cfg, yes, ttl_override=None, warn=None, only_stop=False, now=None):
             q = shlex.quote(name)
             if whole and not kept:
                 plan = [("down", [i for g in gone for i in g["ids"]],
-                         f"docker compose -p {q} down -v --remove-orphans")]
+                         f"docker compose -p {q} down --remove-orphans")]
             elif whole and not gone:
                 if not live:
                     continue
@@ -636,7 +668,9 @@ def compose(cfg, yes, ttl_override=None, warn=None, only_stop=False, now=None):
             for act, ids, cmd in plan:
                 item = {"node": node["name"], "proyecto": name, "accion": act, "ids": ids, "hecho": False}
                 if yes:
-                    rr = _rm_by_id(cfg, node, name, ids) if act == "rm" else _on(cfg, node, cmd, timeout=300)
+                    rr = (_rm_by_id(cfg, node, name, ids) if act == "rm"
+                          else _down(cfg, node, name, ids, cmd) if act == "down"
+                          else _on(cfg, node, cmd, timeout=300))
                     item["hecho"] = rr.returncode == 0
                     if rr.returncode != 0:
                         warn(t("prune.docker_failed", node=node["name"], err=_err(rr)))
@@ -657,39 +691,48 @@ def _job_of(home, wd, known):
     return None
 
 
-def _rm_by_id(cfg, node, name, ids):
-    """`docker rm -f` of these containers and `docker volume rm` of their volumes that carry the
-    project's label (docker itself refuses a volume another container still uses)."""
+def _project_volumes(cfg, node, name, ids):
+    """(volumes mounted by these containers that carry the project's label, None) or (None, failed run).
+    Only those are ever removed: never `down -v`, which would take every volume of the project."""
     fmt = '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}'
     r = _on(cfg, node, f"docker inspect --format {shlex.quote(fmt)} {_q(ids)}", timeout=60)
     if r.returncode != 0:
-        return r
+        return None, r
     vols = set(r.stdout.split())
     if vols:
         r = _on(cfg, node, "docker volume ls -q --filter "
                            + shlex.quote(f"label=com.docker.compose.project={name}"), timeout=60)
         if r.returncode != 0:
-            return r
+            return None, r
         vols &= set(r.stdout.split())
-    r = _on(cfg, node, f"docker rm -f {_q(ids)} >/dev/null", timeout=300)
-    if r.returncode == 0 and vols:                # a volume still in use is refused: that is the guard
+    return vols, None
+
+
+def _drop_volumes(cfg, node, vols):
+    if vols:                                      # a volume still in use is refused: that is the guard
         _on(cfg, node, f"docker volume rm {_q(sorted(vols))} >/dev/null 2>&1; true", timeout=300)
+
+
+def _rm_by_id(cfg, node, name, ids):
+    """`docker rm -f` of these containers and `docker volume rm` of their own volumes."""
+    vols, failed = _project_volumes(cfg, node, name, ids)
+    if failed:
+        return failed
+    r = _on(cfg, node, f"docker rm -f {_q(ids)} >/dev/null", timeout=300)
+    if r.returncode == 0:
+        _drop_volumes(cfg, node, vols)
     return r
 
 
-def builder(cfg, yes, ttl_override=None, warn=None):
-    warn = warn or (lambda m: None)
-    hours = int(ttl_seconds(cfg, None, ttl_override) // 3600)
-    out = []
-    for node in _host_nodes(cfg):
-        item = {"node": node["name"], "until": f"{hours}h", "hecho": False}
-        if yes:
-            r = _on(cfg, node, f"docker builder prune -f --filter until={hours}h", timeout=600)
-            item["hecho"] = r.returncode == 0
-            if r.returncode != 0:
-                warn(t("prune.docker_failed", node=node["name"], err=_err(r)))
-        out.append(item)
-    return out
+def _down(cfg, node, name, ids, cmd):
+    """`docker compose down` of the whole project, then only the volumes its containers mounted."""
+    vols, failed = _project_volumes(cfg, node, name, ids)
+    if failed:
+        return failed
+    r = _on(cfg, node, cmd, timeout=300)
+    if r.returncode == 0:
+        _drop_volumes(cfg, node, vols)
+    return r
 
 
 # ── the pass ─────────────────────────────────────────────────────────────────────────────────
@@ -721,13 +764,13 @@ def run(cfg, client=None, ttl=None, yes=False, out=None, err=None, as_json=False
     _save_state(cfg, state)
 
     buf = io.StringIO()
-    carpetas = clean.clean(cfg, older_than_s=ttl_seconds(cfg, None, ttl), yes=yes, out=buf, err=buf)
-    dock = compose(cfg, yes, ttl, warn, now=now)
-    build = builder(cfg, yes, ttl, warn)
+    org = client.org if client is not None else None
+    carpetas = clean.clean(cfg, older_than_s=ttl_seconds(cfg, None, ttl), yes=yes, out=buf, err=buf, org=org)
+    dock = compose(cfg, yes, ttl, warn, now=now, org=org)
     report = {"ramas": [{k: v for k, v in d.items() if k != "sites"}
                         | {"donde": d["borrada_en"] if "borrada_en" in d else [s["label"] for s in d["sites"]]}
                         for d in ramas],
-              "carpetas": carpetas, "docker": dock, "builder": build, "avisos": warnings, "yes": yes}
+              "carpetas": carpetas, "docker": dock, "avisos": warnings, "yes": yes}
     if as_json:
         print(json.dumps(report, ensure_ascii=False), file=out)
         return report
@@ -748,9 +791,6 @@ def run(cfg, client=None, ttl=None, yes=False, out=None, err=None, as_json=False
     for item in dock:
         print(t("prune.docker_" + item["accion"] + ("" if yes else "_would"), node=item["node"],
                 project=item["proyecto"], ids=" ".join(item["ids"])), file=out)
-    if build:
-        print(t("prune.builder" if yes else "prune.builder_would", nodes=", ".join(b["node"] for b in build),
-                until=build[0]["until"]), file=out)
     if not yes:
         print(t("prune.hint"), file=out)
     return report
@@ -863,7 +903,7 @@ def daemon_pass(cfg, client, now=None):
     try:
         if now - _last_compose.get(client.org, 0) >= COMPOSE_EVERY_S:
             _last_compose[client.org] = now
-            compose(cfg, True, only_stop=True, warn=lambda m: print(m, file=sys.stderr), now=now)
+            compose(cfg, True, only_stop=True, warn=lambda m: print(m, file=sys.stderr), now=now, org=client.org)
     except Exception as e:                            # noqa: BLE001 — prune never stops the tick
         print(t("prune.daemon_error", err=e), file=sys.stderr)
     try:
@@ -904,6 +944,8 @@ def main(argv):
     try:
         cfg = _config.load()
         client = _client(cfg, a.org)
+        if client is None and cfg.memoria:            # an org cannot be told: never run blind over every org's jobs
+            raise _config.ConfigError(t("prune.no_org"))
     except _config.ConfigError as e:
         print(f"delega: {e}", file=sys.stderr)
         return 2

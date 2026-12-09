@@ -24,6 +24,11 @@ def job_dirs(cfg):
     return sorted(d for d in glob.glob(pat) if os.path.isfile(os.path.join(d, "meta")))
 
 
+def in_org(cfg, meta, org):
+    """True when no org is asked for, or the job's profile belongs to that org."""
+    return org is None or cfg.profile_org(meta.get("PROFILE") or "") == org
+
+
 def job_id(job_dir):
     return "-".join(os.path.basename(job_dir).split("-")[:3])
 

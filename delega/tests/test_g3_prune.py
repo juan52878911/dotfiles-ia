@@ -153,9 +153,16 @@ class PruneCase(unittest.TestCase):
         return [self.on_github(rama), self.has(self.bare_box, rama), self.has(self.bare_far, rama),
                 self.has(self.clone, rama)]
 
-    def run_prune(self, yes=True, days=0, client="default"):
+    def first_sight(self, c):
+        """delega has not seen a branch before its first pass: that pass (dry-run) starts its clock."""
+        if not os.path.exists(os.path.join(self.cfg.state_dir, "prune.json")):
+            prune.run(self.cfg, c, yes=False, out=io.StringIO(), err=io.StringIO(), now=time.time())
+
+    def run_prune(self, yes=True, days=0, client="default", prime=True):
         out, err = io.StringIO(), io.StringIO()
         c = self.client() if client == "default" else client
+        if prime:
+            self.first_sight(c)
         rep = prune.run(self.cfg, c, yes=yes, out=out, err=err, now=time.time() + days * DAY)
         self.out, self.err = out.getvalue(), err.getvalue()
         return rep
@@ -231,6 +238,7 @@ class BranchTest(PruneCase):
         self.branch("claude/t1", merged=True)
         self.task("t1", "claude/t1", "hecha")
         out, err = io.StringIO(), io.StringIO()
+        self.first_sight(self.client())
         prune.run(self.cfg, self.client(), ttl="2d", yes=True, out=out, err=err, now=time.time() + 3 * DAY)
         self.assertEqual(self.everywhere("claude/t1"), [False] * 4)
         cfg = config.Config({"retention": {"ttl": "3d"}, "projects": {"acme/api": {"ttl": "30d"}}})
@@ -383,6 +391,7 @@ class DaemonTest(PruneCase):
         self.branch("claude/t1", merged=True)
         self.task("t1", "claude/t1", "hecha")
         c = self.client()
+        self.first_sight(c)
         t0 = time.time() + 8 * DAY
         with mock.patch.object(prune, "run", wraps=prune.run) as run, \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -447,8 +456,9 @@ class DockerTest(PruneCase):
         cs = self.docker()
         self.assertNotIn("c1", cs)
         self.assertNotIn("c2", cs)
-        self.assertIn("compose -p e2e down -v", self.docker_calls())
-        self.assertIn("builder prune -f --filter until=168h", self.docker_calls())
+        self.assertIn("compose -p e2e down --remove-orphans", self.docker_calls())
+        self.assertNotIn("down -v", self.docker_calls())
+        self.assertNotIn("builder prune", self.docker_calls())
 
     def test_foreign_compose_is_untouched(self):
         self.run_prune(days=30)
@@ -498,7 +508,7 @@ class PersonalTest(PruneCase):
         self.branch("delega/20261101-000000-3333")
         self.job("20261101-000000-3333", NODE="far", REPO="api", REPO_DIR=self.clone, END=int(time.time()),
                  BRANCH="delega/20261101-000000-3333", FETCHED="0" * 40, PROFILE="acme")
-        self.run_prune(days=8, client=None)
+        self.run_prune(days=8, client=None, prime=False)
         self.assertEqual(self.everywhere("delega/20261101-000000-3333"), [True] * 4)
 
     def test_running_job_branch_stays(self):
