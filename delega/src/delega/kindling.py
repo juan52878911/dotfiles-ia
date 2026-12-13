@@ -349,8 +349,12 @@ def fetch_branch(repo_dir, node, chan, job_dir, branch):
     q, wt = shlex.quote, vm_repo(node)
     out = f"{chan}/out.bundle"
     job = os.path.basename(chan.rstrip("/"))
-    r = remote.ssh(node, f"git -C {q(wt)} bundle create -q \"$HOME\"/{q(out)} {q('delega-base-' + job)}..{q(branch)}"
-                         f" 2>/dev/null || git -C {q(wt)} bundle create -q \"$HOME\"/{q(out)} {q(branch)}")
+    # a branch with nothing past the base cannot be an empty bundle: send just its tip, with the
+    # base's parents (which this repo has) as prerequisites, instead of the whole history (68 MB)
+    base, dst = q('delega-base-' + job), f"\"$HOME\"/{q(out)}"
+    r = remote.ssh(node, f"git -C {q(wt)} bundle create -q {dst} {base}..{q(branch)} 2>/dev/null"
+                         f" || git -C {q(wt)} bundle create -q {dst} {q(branch)} --not {base}^@ 2>/dev/null"
+                         f" || git -C {q(wt)} bundle create -q {dst} {q(branch)}")
     if r.returncode != 0:
         return False, r.stderr + r.stdout
     r = remote.scp_from(node, out, job_dir + "/")

@@ -111,6 +111,14 @@ class Kindling(KindlingCase):
         stub = util.read_json(os.path.join(self.job_dir(), "summary.json"))
         self.assertEqual(stub["rc"], 0)
 
+    def test_branch_without_commits_comes_back_without_the_history(self):
+        rc, out, err = self.run_cli([self.repo, self.brief, "--node", "vm", "--branch", "delega/k0"])
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(sh("git", "-C", self.repo, "rev-parse", "delega/k0"), sh("git", "-C", self.repo, "rev-parse", "HEAD"))
+        with open(os.path.join(self.job_dir(), "out.bundle"), "rb") as f:
+            header = f.read(4096).split(b"\n\n")[0].splitlines()
+        self.assertTrue(any(l.startswith(b"-") for l in header), header)    # the base's parents are prerequisites
+
     def uploaded(self):
         """Sizes of what was uploaded as (a piece of) the job's in.bundle."""
         return [int(l.split()[1]) for l in self.kling_log().splitlines()

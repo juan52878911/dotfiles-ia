@@ -357,12 +357,15 @@ def wait_for_rc(cfg, node, chan, poll_s, on_poll=None):
     start_timeout = float(os.environ.get("DELEGA_START_TIMEOUT_S", 180))
     stale = float(cfg.policy("lease.stale_s"))
     t0 = time.time()
+    # the node waits for rc itself (up to poll_s) and answers as soon as it appears
+    wait_rc = f"i=0; while [ $i -lt {int(poll_s)} ] && ! test -f {q}/rc; do sleep 1; i=$((i+1)); done; cat {q}/rc"
     try:
         while True:
             if on_poll:
                 on_poll()
-            if ssh_retry(cfg, node, f"test -f {q}/rc").returncode == 0:
-                r = ssh_retry(cfg, node, f"cat {q}/rc")
+            t_poll = time.time()
+            r = ssh_retry(cfg, node, wait_rc, timeout=poll_s + 30)
+            if r.returncode == 0:
                 try:
                     return int(r.stdout.strip().splitlines()[-1])
                 except (ValueError, IndexError):
@@ -376,7 +379,7 @@ def wait_for_rc(cfg, node, chan, poll_s, on_poll=None):
                 alive = ssh_retry(cfg, node, f"test -f {q}/state.json || test -f {q}/estado.json")
                 if alive.returncode != 0:
                     return RC_NOT_STARTED
-            time.sleep(poll_s)
+            time.sleep(max(0.0, poll_s - (time.time() - t_poll)))
     except NoContact as e:
         node.setdefault("_no_contact", (e.waited_s, e.err))
         return RC_NO_CONTACT
