@@ -13,6 +13,10 @@ import tempfile
 from . import util
 
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=30"]
+# One connection per host, reused for a minute: a job makes dozens of ssh/scp calls and a new
+# connection costs ~200 ms against ~16 ms through the master. DELEGA_SSH_MUX=0 turns it off.
+if os.environ.get("DELEGA_SSH_MUX", "1") != "0":
+    SSH_OPTS += ["-o", "ControlMaster=auto", "-o", "ControlPath=~/.ssh/delega-%C", "-o", "ControlPersist=60"]
 # Paths that must never travel to a node.
 CREDENTIAL_PATTERNS = [r"(^|/)\.claude[^/]*(/|$)", r"(^|/)\.config/gcloud(/|$)", r"(^|/)\.ssh(/|$)",
                        r"(^|/)\.env(\.[^/]*)?$", r"(^|/)\.netrc$", r"(^|/)\.aws(/|$)"]

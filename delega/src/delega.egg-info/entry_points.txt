@@ -1,0 +1,2 @@
+[console_scripts]
+delega = delega.__main__:main

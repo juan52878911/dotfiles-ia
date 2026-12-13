@@ -5,6 +5,16 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- ssh and scp reuse one connection per host for a minute (`ControlMaster`); `DELEGA_SSH_MUX=0` turns it off.
+  A kindling job makes ~70 calls: 25 s of connections become 11 s.
+- Waiting for a remote job: the node waits for `rc` itself, up to the poll interval, and answers as soon as it
+  appears. The end of a job is seen within a second instead of up to 20 s later.
+
+### Fixed
+- kindling: a job branch with no commits past the base came back as a bundle of the whole history (68 MB on
+  a real repo); now it is the tip alone, with the base's parents as prerequisites.
+
 ## [0.2.0]
 
 ### Security
